@@ -107,7 +107,7 @@ var FeedTama = models.SlashCommand{
 					var refundErr error
 					user, refundErr = db.ModifyUserPoints(serverId, userId, cost)
 					if refundErr != nil {
-						log.Printf("And also failed to refund user points: %s\n", err.Error())
+						log.Printf("And also failed to refund user points: %s\n", refundErr.Error())
 						errorMessage = fmt.Sprintf("Failed to feed Tama (%s), and also failed to refund your points (%s)%s",
 							err.Error(), refundErr.Error(), constants.ErrorReportMessageSuffix)
 					} else {

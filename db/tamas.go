@@ -192,9 +192,12 @@ func nameTama(
 			if otherId == tamaId {
 				continue
 			}
+			// Decode into a separate object, because unmarshalling merges into existing maps. Reusing the Tama we're
+			// renaming would leak the other Tamas' relationships into it.
+			otherTama := &models.Tama{}
 			// Ignore errors
-			err := json.Unmarshal(v, tama)
-			if err == nil && tama.Name == newName {
+			err := json.Unmarshal(v, otherTama)
+			if err == nil && otherTama.Name == newName {
 				return fmt.Errorf("Name already in use on Tama %d.", otherId)
 			}
 		}
@@ -475,7 +478,7 @@ func createTamaTransfer(
 }
 
 func getTamaTransfer(db *bolt.DB, tamaId models.JacuzziId) (*models.TamaTransfer, error) {
-	transfer := &models.TamaTransfer{}
+	var transfer *models.TamaTransfer
 
 	err := db.View(func(tx *bolt.Tx) error {
 		bucket := tx.Bucket([]byte(tamaTransfersBucketName))
@@ -489,12 +492,8 @@ func getTamaTransfer(db *bolt.DB, tamaId models.JacuzziId) (*models.TamaTransfer
 			return nil
 		}
 
-		err := json.Unmarshal(transferBytes, transfer)
-		if err != nil {
-			return err
-		}
-
-		return nil
+		transfer = &models.TamaTransfer{}
+		return json.Unmarshal(transferBytes, transfer)
 	})
 
 	if err != nil {
@@ -937,11 +936,11 @@ func tamaReactToHunger(
 		// We assume this is being called shortly after the calendar day threshold for the Tama's owner. That means the
 		// Tama's hunger score will be 1 more than we want to penalize it for, so we use whatever its hunger would have
 		// been right before midnight for calculations instead.
-		hunger = max(hunger-1, 0)
-		// Skip Tamas that aren't hungry
-		if hunger == 0 {
+		// Skip Tamas that weren't hungry. Check before subtracting, since Hunger is unsigned and would wrap around.
+		if hunger <= 1 {
 			return nil
 		}
+		hunger--
 
 		desiredMoodDelta := -hunger
 		modifyMoodResult := result.Tama.ModifyMood(models.Mood(desiredMoodDelta))
@@ -1000,14 +999,18 @@ func deleteTama(db *bbolt.DB, tamaId models.JacuzziId) (DeleteTamaResult, error)
 		// For each other remaining Tama:
 		// 1. Remove relationship score entires towards the deleted Tama
 		// 2. If it was in love with the deleted Tama, damage its mood (but don't kill it).
-		return bucket.ForEach(func(k, v []byte) error {
+		keys, err := copyBucketKeys(bucket)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
 			otherTamaId := models.JacuzziIdFromBytes(k)
 			if otherTamaId == models.NoId {
 				return fmt.Errorf("Failed to extract Tama Id %s during deletion\n", k)
 			}
 
 			otherTama := &models.Tama{}
-			err = json.Unmarshal(v, otherTama)
+			err = json.Unmarshal(bucket.Get(k), otherTama)
 			if err != nil {
 				log.Printf("Failed to process Tama %d during deletion: %s\n", otherTamaId, err.Error())
 				return err
@@ -1028,8 +1031,12 @@ func deleteTama(db *bbolt.DB, tamaId models.JacuzziId) (DeleteTamaResult, error)
 				return err
 			}
 
-			return bucket.Put(k, otherTamaBytes)
-		})
+			err = bucket.Put(k, otherTamaBytes)
+			if err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 
 	if err != nil {
@@ -1203,6 +1210,7 @@ func CreateTamaTransfer(
 	return createTamaTransfer(db, tamaId, oldOwnerId, newOwnerId)
 }
 
+// Get the pending transfer for the Tama. Returns nil if there isn't one.
 func GetTamaTransfer(serverId string, tamaId models.JacuzziId) (*models.TamaTransfer, error) {
 	// Create or open a server-specific database file
 	db, err := getDb(serverId)

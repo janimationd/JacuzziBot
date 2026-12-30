@@ -1,6 +1,7 @@
 package tamas
 
 import (
+	"fmt"
 	"log"
 	"time"
 
@@ -45,9 +46,12 @@ func SellTamaWorkflow(
 	deleteTamaResult, err := db.DeleteTama(serverId, tamaId)
 	if err != nil {
 		// Deduct the payout since the Tama wasn't actually sold. Allow debt just in case.
-		result.Owner, err = db.ModifyUserPointsWithDebt(serverId, userId, -sellValue, true)
-		if err != nil {
-			log.Printf("Couldn't reverse Tama sale payout: %s", err.Error())
+		// Keep this error separate so that we still report the original failure if the reversal succeeds.
+		var reversalErr error
+		result.Owner, reversalErr = db.ModifyUserPointsWithDebt(serverId, userId, -sellValue, true)
+		if reversalErr != nil {
+			log.Printf("Couldn't reverse Tama sale payout: %s", reversalErr.Error())
+			err = fmt.Errorf("%w (and also couldn't reverse the payout: %w)", err, reversalErr)
 		}
 		return result, err
 	}

@@ -36,19 +36,31 @@ func forEachScheduledEvent(db *bbolt.DB, op ScheduledEventOperation) error {
 			return nil
 		}
 
-		bucket.ForEach(func(k, v []byte) error {
+		keys, err := copyBucketKeys(bucket)
+		if err != nil {
+			return err
+		}
+		for _, k := range keys {
+			// Fetch the current value, since an earlier operation might have changed or deleted this event.
+			v := bucket.Get(k)
+			if v == nil {
+				continue
+			}
+
 			event := &models.ScheduledEvent{}
 			err := json.Unmarshal(v, event)
 			if err != nil {
 				// Don't fail the whole loop, just log and skip over the broken one.
 				log.Printf("Couldn't unmarshall event %s: %s\n", k, err.Error())
-				return nil
+				continue
 			}
 
 			// Execute the caller-provided operation on the event
 			opResult, err := op(event, tx)
 			if err != nil {
-				return err
+				// Exit the loop early, but commit the changes made so far.
+				log.Printf("Stopped processing events at %s: %s\n", k, err.Error())
+				return nil
 			}
 			switch opResult {
 			case UpdateEvent:
@@ -56,24 +68,21 @@ func forEachScheduledEvent(db *bbolt.DB, op ScheduledEventOperation) error {
 				if err != nil {
 					// Don't fail the whole loop, just log and skip over the broken one.
 					log.Printf("Couldn't marshall event %s: %s\n", k, err.Error())
-					return nil
+					continue
 				}
 				err = bucket.Put(k, eventBytes)
 				if err != nil {
 					// Don't fail the whole loop, just log and skip over the broken one.
 					log.Printf("Couldn't update original event %s: %s\n", k, err.Error())
-					return nil
 				}
 			case DeleteEvent:
 				err := bucket.Delete(k)
 				if err != nil {
 					// Don't fail the whole loop, just log and skip over the broken one.
 					log.Printf("Couldn't delete event %s: %s\n", k, err.Error())
-					return nil
 				}
 			}
-			return nil
-		})
+		}
 		return nil
 	})
 }

@@ -1,6 +1,7 @@
 package tamas
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
@@ -24,6 +25,10 @@ func TransferTamaWorkflow(
 		errorMessage = "Couldn't fetch Tama transfer details: " + err.Error()
 	} else if tamaTransfer == nil {
 		errorMessage = fmt.Sprintf("There is no pending transfer for Tama #%d.", tamaId)
+	}
+	if errorMessage != "" {
+		log.Println(errorMessage)
+		return nil, errors.New(errorMessage)
 	}
 	oldOwnerId := tamaTransfer.OldOwnerId
 	newOwnerId := tamaTransfer.NewOwnerId
@@ -73,7 +78,7 @@ func TransferTamaWorkflow(
 
 	if errorMessage != "" {
 		log.Println(errorMessage)
-		return nil, fmt.Errorf(errorMessage)
+		return nil, errors.New(errorMessage)
 	}
 
 	return tamaTransfer, nil

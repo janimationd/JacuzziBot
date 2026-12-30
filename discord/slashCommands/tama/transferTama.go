@@ -199,6 +199,8 @@ func HandleTransferTamaCancelTransfer(session *discordgo.Session, interaction *d
 		tamaTransfer, err = db.GetTamaTransfer(serverId, tamaId)
 		if err != nil {
 			errorMessage = err.Error()
+		} else if tamaTransfer == nil {
+			errorMessage = fmt.Sprintf("There is no pending transfer for Tama #%d.", tamaId)
 		}
 	}
 

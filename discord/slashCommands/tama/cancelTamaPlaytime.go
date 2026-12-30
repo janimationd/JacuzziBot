@@ -48,7 +48,7 @@ var CancelTamaPlaytime = models.SlashCommand{
 		if errorMessage == "" {
 			matched, err := regexp.MatchString(fmt.Sprintf("TamaPlaytime-%s-.*", serverId), eventId)
 			if err != nil {
-				errorMessage = fmt.Sprintf("Couldn't validate event ID: %w", err)
+				errorMessage = fmt.Sprintf("Couldn't validate event ID: %s", err.Error())
 			} else if !matched {
 				errorMessage = invalidEventIdMessage
 			}

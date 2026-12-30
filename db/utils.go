@@ -27,6 +27,17 @@ func getDb(serverId string) (*bolt.DB, error) {
 	return db, nil
 }
 
+// Copies all of the keys in the bucket. bbolt doesn't allow modifying a bucket while iterating over it with ForEach,
+// so loop over these keys instead if you need to make changes along the way.
+func copyBucketKeys(bucket *bolt.Bucket) ([][]byte, error) {
+	var keys [][]byte
+	err := bucket.ForEach(func(k, _ []byte) error {
+		keys = append(keys, slices.Clone(k))
+		return nil
+	})
+	return keys, err
+}
+
 type Operation bool
 
 // The possible operations for a database modification
