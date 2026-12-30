@@ -21,10 +21,10 @@ func SetupCrucialEventsAndHandlers() {
 	// 	   NextTime: time.Now().Add(30 * time.Second),
 	//     ...
 	// })
-	scheduler.RegisterEventAndHandler(&events.VoiceCallPointAwarder, events.VoiceCallPointAwarderHandler, true, nil)
-	scheduler.RegisterEventAndHandler(&events.TamaMoodEarnsPointsAwarder, events.TamaMoodEarnsPointsHandler, true, nil)
-	scheduler.RegisterEventAndHandler(&events.TamaHungerChecker, events.TamaHungerHandler, true, nil)
-	scheduler.RegisterEventAndHandler(&events.DailyTamaBackup, events.DailyTamaBackupHandler, true, nil)
+	scheduler.RegisterEventAndHandler(&events.VoiceCallPointAwarder, events.VoiceCallPointAwarderHandler, true)
+	scheduler.RegisterEventAndHandler(&events.TamaMoodEarnsPointsAwarder, events.TamaMoodEarnsPointsHandler, true)
+	scheduler.RegisterEventAndHandler(&events.TamaHungerChecker, events.TamaHungerHandler, true)
+	scheduler.RegisterEventAndHandler(&events.DailyTamaBackup, events.DailyTamaBackupHandler, true)
 
 	// Register all handlers for events that could be stored in the database already or could be scheduled later.
 	scheduler.RegisterHandler("TamaPlaytimeHandler", events.TamaPlaytimeHandler, true)

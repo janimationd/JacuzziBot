@@ -8,7 +8,6 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
-	"go.etcd.io/bbolt"
 )
 
 // Once per day backup the entire state of all Tamas minigames.
@@ -18,7 +17,7 @@ var DailyTamaBackup = models.ScheduledEvent{
 	Handler:  "DailyTamaBackupHandler",
 }
 
-func DailyTamaBackupHandler(event *models.ScheduledEvent, _ time.Time, _ *bbolt.Tx) bool {
+func DailyTamaBackupHandler(event *models.ScheduledEvent, _ time.Time) bool {
 	if session.Handle == nil {
 		log.Println("Discord session is nil, not backing up Tama minigame states.")
 		return false

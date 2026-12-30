@@ -11,7 +11,6 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
-	"go.etcd.io/bbolt"
 )
 
 // Every minute check to see if midnight has happened in any Tama owners' local timezones, and see if any Tamas are
@@ -24,7 +23,7 @@ var TamaHungerChecker = models.ScheduledEvent{
 	UsesLastCheckTime:   true,
 }
 
-func TamaHungerHandler(event *models.ScheduledEvent, now time.Time, tx *bbolt.Tx) bool {
+func TamaHungerHandler(event *models.ScheduledEvent, now time.Time) bool {
 	if session.Handle == nil {
 		log.Println("Discord session is nil, not checking Tama hunger.")
 		return false
@@ -91,7 +90,7 @@ func TamaHungerHandler(event *models.ScheduledEvent, now time.Time, tx *bbolt.Tx
 			}
 			if result.JustDied {
 				cause := "Neglect (hunger)"
-				tamas.HandleTamaDeathWorkflow(serverId, tama.Id, cause, tx)
+				tamas.HandleTamaDeathWorkflow(serverId, tama.Id, cause)
 			}
 			if result.FinalMoodDelta < 0 {
 				anyTamasWereHungry = true

@@ -8,10 +8,9 @@ import (
 
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/models"
-	"go.etcd.io/bbolt"
 )
 
-func HandleTamaDeathWorkflow(serverId string, tamaId models.JacuzziId, cause string, tx *bbolt.Tx) {
+func HandleTamaDeathWorkflow(serverId string, tamaId models.JacuzziId, cause string) {
 	log.Printf("Scheduling death workflow for Tama %d.\n", tamaId)
 
 	payload := models.TamaDeathPayload{
@@ -33,5 +32,5 @@ func HandleTamaDeathWorkflow(serverId string, tamaId models.JacuzziId, cause str
 		Payload:  payloadBytes,
 	}
 
-	db.ScheduleEvent(&event, true, tx)
+	db.ScheduleEvent(&event, true)
 }

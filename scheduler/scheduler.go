@@ -7,7 +7,6 @@ import (
 
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/models"
-	"go.etcd.io/bbolt"
 )
 
 // The registered event handlers.
@@ -22,16 +21,13 @@ func RegisterHandler(handlerName string, handler models.EventHandler, overwriteI
 
 // This ensures both that the event is in the database already (indexed by event.ID) and that the handler is
 // registered (indexed by event.Handler). Caller chooses whether to overwrite if values for those keys already exist.
-// Can be called from a re-entrant context, so reuse the tx if provided.
 func RegisterEventAndHandler(
 	event *models.ScheduledEvent,
 	handler models.EventHandler,
 	overwriteIfPresent bool,
-	tx *bbolt.Tx,
 ) error {
-	//debug.PrintStack()
 	// Add to the database.
-	_, err := db.ScheduleEvent(event, overwriteIfPresent, tx)
+	_, err := db.ScheduleEvent(event, overwriteIfPresent)
 	if err != nil {
 		return err
 	}
@@ -51,31 +47,63 @@ func Run(ctx context.Context) {
 			log.Println("Done signal received; shutting down scheduler.")
 			return
 		default:
-			// Execute all logic directly inside a database transaction to ensure thread safety.
-			db.ForEachScheduledEvent(func(event *models.ScheduledEvent, tx *bbolt.Tx) (db.EventOperationResult, error) {
-				handler := eventRegistry[event.Handler]
-				if handler == nil {
-					log.Printf("Event %s had non existent handler %s\n", event.ID, event.Handler)
-					return db.DoNothing, nil
-				}
-
-				// Run the handler if it's time.
-				modified := event.CheckAndHandle(handler, now, tx)
-
-				if event.IsDone() {
-					log.Printf("Event %s is done; deleting it\n", event.ID)
-					return db.DeleteEvent, nil
-				} else if modified {
-					//log.Printf("Event %s was modified; updating it\n", event.ID)
-					return db.UpdateEvent, nil
-				}
-				return db.DoNothing, nil
-			})
+			checkEvents(now)
 		}
 		// This won't be perfectly accurate, but that's fine.
 		loopEndTime := time.Now()
 		loopDuration := loopEndTime.Sub(now)
 		sleepDuration := max(checkInterval-loopDuration, 0)
 		time.Sleep(sleepDuration)
+	}
+}
+
+// Handle every event that's due, one at a time.
+//
+// Handlers run outside of any database transaction, so they can take as long as they need and use the database freely.
+// That means the schedule can change while they're running, which SaveHandledEvent accounts for. If the bot crashes
+// before an event is saved, then the event will be handled again after a restart.
+func checkEvents(now time.Time) {
+	events, err := db.GetAllEvents("")
+	if err != nil {
+		log.Printf("Couldn't fetch scheduled events: %s\n", err.Error())
+		return
+	}
+	for _, event := range events {
+		checkEvent(event, now)
+	}
+}
+
+func checkEvent(event *models.ScheduledEvent, now time.Time) {
+	handler := eventRegistry[event.Handler]
+	if handler == nil {
+		log.Printf("Event %s had non existent handler %s\n", event.ID, event.Handler)
+		return
+	}
+
+	if event.IsDue(now) {
+		// Handlers of earlier events might have taken a while, so make sure this one wasn't cancelled or rescheduled.
+		var err error
+		event, err = db.GetEvent(event.ID)
+		if err != nil {
+			log.Printf("Couldn't fetch event: %s\n", err.Error())
+			return
+		}
+		if event == nil {
+			return
+		}
+	}
+
+	original := *event
+	if !event.CheckAndHandle(handler, now) {
+		return
+	}
+
+	saved, err := db.SaveHandledEvent(&original, event)
+	if err != nil {
+		log.Printf("Couldn't save event %s after handling it: %s\n", event.ID, err.Error())
+	} else if !saved {
+		log.Printf("Event %s was cancelled or rescheduled while it was being handled.\n", event.ID)
+	} else if event.IsDone() {
+		log.Printf("Event %s is done; deleted it\n", event.ID)
 	}
 }

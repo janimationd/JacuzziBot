@@ -1,260 +1,136 @@
 package db
 
 import (
+	"bytes"
 	"encoding/json"
 	"log"
 	"regexp"
-	"sort"
 
 	"github.com/janimationd/JacuzziBot/models"
-	"go.etcd.io/bbolt"
+	bolt "go.etcd.io/bbolt"
 )
 
+// Events are stored in their own database, which is shared by all servers.
 const scheduleDatabaseName = "ScheduledEvents"
-const scheduleBucketName = scheduleDatabaseName
 
-// What should we do with the event after your operation completes?
-type EventOperationResult int8
+var eventTable = table[models.ScheduledEvent]{bucketName: "ScheduledEvents", noun: "event"}
 
-const (
-	// Don't do anything with the event afdter your operation completes.
-	DoNothing EventOperationResult = 0
-	// Update the event in the database after your operation completes (because you modified it).
-	UpdateEvent EventOperationResult = 1
-	// Delete the event in the database after your operation completes (because you no longer need it).
-	DeleteEvent EventOperationResult = 2
-)
+// Adds a new event to the schedule. Returns whether the event was added into the schedule or not.
+func ScheduleEvent(event *models.ScheduledEvent, overwriteIfPresent bool) (bool, error) {
+	event.Init()
+	scheduled := false
 
-// You MUST NOT read/modify the database inside these operations or we'll be at risk of deadlocking/undefined behavior.
-// The tx parameter should be passed down to any re-entrant DB operations on the events DB.
-type ScheduledEventOperation = func(*models.ScheduledEvent, *bbolt.Tx) (EventOperationResult, error)
-
-func forEachScheduledEvent(db *bbolt.DB, op ScheduledEventOperation) error {
-	return db.Update(func(tx *bbolt.Tx) error {
-		bucket := tx.Bucket([]byte(scheduleBucketName))
-		if bucket == nil {
-			return nil
-		}
-
-		keys, err := copyBucketKeys(bucket)
-		if err != nil {
-			return err
-		}
-		for _, k := range keys {
-			// Fetch the current value, since an earlier operation might have changed or deleted this event.
-			v := bucket.Get(k)
-			if v == nil {
-				continue
-			}
-
-			event := &models.ScheduledEvent{}
-			err := json.Unmarshal(v, event)
+	err := updateServer(scheduleDatabaseName, func(tx *bolt.Tx) error {
+		if !overwriteIfPresent {
+			existing, err := eventTable.get(tx, []byte(event.ID))
 			if err != nil {
-				// Don't fail the whole loop, just log and skip over the broken one.
-				log.Printf("Couldn't unmarshall event %s: %s\n", k, err.Error())
-				continue
+				return err
 			}
-
-			// Execute the caller-provided operation on the event
-			opResult, err := op(event, tx)
-			if err != nil {
-				// Exit the loop early, but commit the changes made so far.
-				log.Printf("Stopped processing events at %s: %s\n", k, err.Error())
+			if existing != nil {
 				return nil
 			}
-			switch opResult {
-			case UpdateEvent:
-				eventBytes, err := json.Marshal(event)
-				if err != nil {
-					// Don't fail the whole loop, just log and skip over the broken one.
-					log.Printf("Couldn't marshall event %s: %s\n", k, err.Error())
-					continue
-				}
-				err = bucket.Put(k, eventBytes)
-				if err != nil {
-					// Don't fail the whole loop, just log and skip over the broken one.
-					log.Printf("Couldn't update original event %s: %s\n", k, err.Error())
-				}
-			case DeleteEvent:
-				err := bucket.Delete(k)
-				if err != nil {
-					// Don't fail the whole loop, just log and skip over the broken one.
-					log.Printf("Couldn't delete event %s: %s\n", k, err.Error())
-				}
-			}
 		}
-		return nil
+		scheduled = true
+		return eventTable.put(tx, []byte(event.ID), event)
 	})
-}
-
-func scheduleEventWithTx(tx *bbolt.Tx, event *models.ScheduledEvent, overwriteIfPresent bool) (bool, error) {
-	modified := false
-
-	bucket, err := tx.CreateBucketIfNotExists([]byte(scheduleBucketName))
-	if err != nil {
-		return modified, err
-	}
-
-	if !overwriteIfPresent {
-		existingEventBytes := bucket.Get([]byte(event.ID))
-		if existingEventBytes != nil {
-			return modified, nil
-		}
-	}
-
-	eventBytes, err := json.Marshal(event)
-	if err != nil {
-		return modified, err
-	}
-	err = bucket.Put([]byte(event.ID), eventBytes)
-	if err == nil {
-		modified = true
-	}
-
-	return modified, err
-}
-
-func scheduleEvent(db *bbolt.DB, event *models.ScheduledEvent, overwriteIfPresent bool, tx *bbolt.Tx) (bool, error) {
-	modified := false
-	event.Init()
-	var err error = nil
-
-	if tx == nil {
-		err = db.Update(func(tx *bbolt.Tx) error {
-			modified, err = scheduleEventWithTx(tx, event, overwriteIfPresent)
-			return err
-		})
-	} else {
-		modified, err = scheduleEventWithTx(tx, event, overwriteIfPresent)
-	}
 
 	if err != nil {
 		log.Printf("Couldn't schedule event %s: %s\n", event.ID, err.Error())
+		return false, err
 	}
-
-	return modified, err
+	return scheduled, nil
 }
 
-func getAllEvents(db *bbolt.DB, idFilterRegex string) ([]*models.ScheduledEvent, error) {
-	result := make([]*models.ScheduledEvent, 0)
-
-	err := db.View(func(tx *bbolt.Tx) error {
-		bucket := tx.Bucket([]byte(scheduleBucketName))
-		if bucket == nil {
-			return nil
-		}
-
-		bucket.ForEach(func(k, v []byte) error {
-			matched, err := regexp.Match(idFilterRegex, k)
-			if err != nil {
-				log.Printf("Couldn't match regex %s to event ID %s: %s\n", idFilterRegex, k, err.Error())
-				return nil
-			}
-			if matched {
-				event := new(models.ScheduledEvent)
-				err := json.Unmarshal(v, event)
-				if err != nil {
-					log.Printf("Couldn't unmarshall event to JSON: %s\n", err.Error())
-					return nil
-				}
-				result = append(result, event)
-			}
-			return nil
-		})
-
-		return nil
-	})
-
-	if err != nil {
-		return nil, err
-	}
-
-	// Sort by ID
-	sort.Slice(result, func(i, j int) bool {
-		return result[i].ID < result[j].ID
-	})
-
-	return result, nil
-}
-
-func cancelEvent(db *bbolt.DB, eventId string) bool {
-	cancelled := false
-	db.Update(func(tx *bbolt.Tx) error {
-		bucket := tx.Bucket([]byte(scheduleBucketName))
-		if bucket == nil {
-			return nil
-		}
-
-		exists := bucket.Get([]byte(eventId)) != nil
-		if exists {
-			err := bucket.Delete([]byte(eventId))
-			if err != nil {
-				log.Printf("Couldn't delete scheduled event: %s\n", err.Error())
-				return err
-			}
-
-			cancelled = true
-		}
-		return nil
-	})
-
-	return cancelled
-}
-
-// PUBLIC METHODS
-
-// Perform an operation on each event in the schedule. Your op returns what we should do with the event after
-// the function completes. If op returns an error, the entire loop exits early and the error is returned.
-func ForEachScheduledEvent(op ScheduledEventOperation) error {
-	// Create or open a server-specific database file
-	db, err := getDb(scheduleDatabaseName)
-	if err != nil {
+// Get the event with the given ID. Returns nil if it doesn't exist.
+func GetEvent(eventId string) (*models.ScheduledEvent, error) {
+	var event *models.ScheduledEvent
+	err := viewServer(scheduleDatabaseName, func(tx *bolt.Tx) error {
+		var err error
+		event, err = eventTable.get(tx, []byte(eventId))
 		return err
-	}
-	defer db.Close()
-
-	return forEachScheduledEvent(db, op)
-}
-
-// Adds a new event to the schedule. Returns whether the event was added into the schedule in or not.
-// Can be used in a re-entrant context, so reuse tx if it's passed in.
-func ScheduleEvent(event *models.ScheduledEvent, overwriteIfPresent bool, tx *bbolt.Tx) (bool, error) {
-	if tx == nil {
-		// Create or open a server-specific database file
-		db, err := getDb(scheduleDatabaseName)
-		if err != nil {
-			return false, err
-		}
-		defer db.Close()
-
-		return scheduleEvent(db, event, overwriteIfPresent, nil)
-	} else {
-		return scheduleEvent(nil, event, overwriteIfPresent, tx)
-	}
+	})
+	return event, err
 }
 
 // Get all events in the DB, with an optional ID filter.
 // The slice will be sorted by event ID (so by event time).
 func GetAllEvents(idFilterRegex string) ([]*models.ScheduledEvent, error) {
-	// Create or open a server-specific database file
-	db, err := getDb(scheduleDatabaseName)
+	idFilter, err := regexp.Compile(idFilterRegex)
 	if err != nil {
 		return nil, err
 	}
-	defer db.Close()
 
-	return getAllEvents(db, idFilterRegex)
+	result := make([]*models.ScheduledEvent, 0)
+	err = viewServer(scheduleDatabaseName, func(tx *bolt.Tx) error {
+		// This loops in order of the keys, so the result is already sorted.
+		return eventTable.forEach(tx, func(key []byte, event *models.ScheduledEvent, err error) error {
+			if err != nil {
+				// Don't fail the whole loop, just log and skip over the broken one.
+				log.Printf("Skipping invalid event %s: %s\n", key, err.Error())
+			} else if idFilter.Match(key) {
+				result = append(result, event)
+			}
+			return nil
+		})
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+// Save an event after it has been handled, or delete it if it won't happen again. original is what the event looked
+// like before it was handled. If it was cancelled or rescheduled since then, that takes precedence and this does
+// nothing. Returns whether it was saved.
+func SaveHandledEvent(original *models.ScheduledEvent, handled *models.ScheduledEvent) (bool, error) {
+	saved := false
+	err := updateServer(scheduleDatabaseName, func(tx *bolt.Tx) error {
+		key := []byte(original.ID)
+		current, err := eventTable.get(tx, key)
+		if err != nil || current == nil {
+			return err
+		}
+		unchanged, err := eventsEqual(original, current)
+		if err != nil || !unchanged {
+			return err
+		}
+
+		saved = true
+		if handled.IsDone() {
+			return tx.Bucket([]byte(eventTable.bucketName)).Delete(key)
+		}
+		return eventTable.put(tx, key, handled)
+	})
+	return saved && err == nil, err
+}
+
+// Compare them by their stored form, since times can be equal without being identical.
+func eventsEqual(a *models.ScheduledEvent, b *models.ScheduledEvent) (bool, error) {
+	aBytes, err := json.Marshal(a)
+	if err != nil {
+		return false, err
+	}
+	bBytes, err := json.Marshal(b)
+	if err != nil {
+		return false, err
+	}
+	return bytes.Equal(aBytes, bBytes), nil
 }
 
 // Cancel an event based on its ID. Returns whether the event was cancelled. If false, assume the event didn't exist.
 func CancelEvent(eventId string) bool {
-	// Create or open a server-specific database file
-	db, err := getDb(scheduleDatabaseName)
+	cancelled := false
+	err := updateServer(scheduleDatabaseName, func(tx *bolt.Tx) error {
+		event, err := eventTable.get(tx, []byte(eventId))
+		if err != nil || event == nil {
+			return err
+		}
+		cancelled = true
+		return tx.Bucket([]byte(eventTable.bucketName)).Delete([]byte(eventId))
+	})
 	if err != nil {
-		log.Printf("Couldn't open schedule DB to cancel: %s\n", err.Error())
+		log.Printf("Couldn't cancel event %s: %s\n", eventId, err.Error())
 		return false
 	}
-	defer db.Close()
-
-	return cancelEvent(db, eventId)
+	return cancelled
 }

@@ -9,7 +9,7 @@ import (
 	bolt "go.etcd.io/bbolt"
 )
 
-// Run a read-only transaction on the server's database.
+// Run a read-only transaction on the server's database. The same warning as updateServer applies.
 func viewServer(serverId string, fn func(tx *bolt.Tx) error) error {
 	db, err := getDb(serverId)
 	if err != nil {

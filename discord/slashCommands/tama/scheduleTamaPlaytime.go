@@ -97,7 +97,7 @@ var ScheduleTamaPlaytime = discordutil.SlashCommand{
 			}
 
 			// Overwrite any existing event at this time (true)
-			_, err = db.ScheduleEvent(&event, true, nil)
+			_, err = db.ScheduleEvent(&event, true)
 			if err != nil {
 				errorMessage = fmt.Sprintf("Failed to register event %s: %s", eventId, err.Error())
 			}

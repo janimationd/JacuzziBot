@@ -1,70 +1,49 @@
 package db
 
 import (
-	"fmt"
 	"testing"
 	"time"
 
 	"github.com/janimationd/JacuzziBot/models"
-	"go.etcd.io/bbolt"
 )
 
-// Handlers can schedule new events while we loop, and finished events get deleted. Neither should cause other events
-// to be skipped or handled twice.
-func TestForEachScheduledEventAllowsChangesWhileLooping(t *testing.T) {
+func TestScheduleAndCancelEvents(t *testing.T) {
 	useTempDb(t)
-	const numEvents = 200
-	when := time.Now().Add(time.Hour)
-
-	// Create them all in one transaction for speed.
-	db, err := getDb(scheduleDatabaseName)
-	if err != nil {
-		t.Fatal(err)
-	}
-	err = db.Update(func(tx *bbolt.Tx) error {
-		for i := range numEvents {
-			event := &models.ScheduledEvent{ID: fmt.Sprintf("event-%03d", i), NextTime: when}
-			if _, err := ScheduleEvent(event, true, tx); err != nil {
-				return err
-			}
-		}
-		return nil
-	})
-	db.Close()
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	visits := map[string]int{}
-	err = ForEachScheduledEvent(func(event *models.ScheduledEvent, tx *bbolt.Tx) (EventOperationResult, error) {
-		visits[event.ID]++
-		if event.ID == "event-000" {
-			// Add new events throughout the part of the bucket that we haven't looped over yet.
-			for i := 50; i < numEvents; i += 50 {
-				newEvent := &models.ScheduledEvent{ID: fmt.Sprintf("event-%03d-new", i), NextTime: when}
-				if _, err := ScheduleEvent(newEvent, true, tx); err != nil {
-					return DoNothing, err
-				}
-			}
-		}
-		return DeleteEvent, nil
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-
-	for i := range numEvents {
-		id := fmt.Sprintf("event-%03d", i)
-		if visits[id] != 1 {
-			t.Errorf("Event %s was visited %d times, want 1", id, visits[id])
+	first, second := time.Now().Add(time.Hour), time.Now().Add(2*time.Hour)
+	schedule := func(id string, nextTime time.Time, overwrite bool, want bool) {
+		t.Helper()
+		scheduled, err := ScheduleEvent(&models.ScheduledEvent{ID: id, NextTime: nextTime}, overwrite)
+		if err != nil || scheduled != want {
+			t.Errorf("Scheduled = %t, %v, want %t", scheduled, err, want)
 		}
 	}
-	remaining, err := GetAllEvents("")
-	if err != nil {
-		t.Fatal(err)
+	checkTime := func(id string, want time.Time) {
+		t.Helper()
+		if event, err := GetEvent(id); err != nil || event == nil || !event.NextTime.Equal(want) {
+			t.Errorf("Event = %+v, %v, want it at %s", event, err, want)
+		}
 	}
-	// The newly scheduled events wait for the next loop.
-	if len(remaining) != 3 {
-		t.Errorf("%d events remain, want only the 3 new ones", len(remaining))
+
+	if event, err := GetEvent("b-1"); err != nil || event != nil {
+		t.Errorf("Event = %+v, %v, want none", event, err)
+	}
+	schedule("b-1", first, false, true)
+	schedule("b-1", second, false, false)
+	checkTime("b-1", first)
+	schedule("b-1", second, true, true)
+	checkTime("b-1", second)
+
+	schedule("a-1", first, true, true)
+	schedule("b-0", first, true, true)
+	events, err := GetAllEvents("^b-")
+	if err != nil || len(events) != 2 || events[0].ID != "b-0" || events[1].ID != "b-1" {
+		t.Errorf("Events = %+v, %v, want b-0 and then b-1", events, err)
+	}
+	if _, err := GetAllEvents("("); err == nil {
+		t.Error("An invalid filter should fail")
+	}
+
+	if !CancelEvent("b-1") || CancelEvent("b-1") {
+		t.Error("Cancelling should work exactly once")
 	}
 }

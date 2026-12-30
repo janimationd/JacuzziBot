@@ -3,8 +3,6 @@ package models
 import (
 	"testing"
 	"time"
-
-	"go.etcd.io/bbolt"
 )
 
 func TestCheckAndHandleAfterRestart(t *testing.T) {
@@ -31,10 +29,10 @@ func TestCheckAndHandleAfterRestart(t *testing.T) {
 				ID: "test", NextTime: scheduled, Interval: day, RestartGapTolerance: time.Hour,
 			}
 			handled := false
-			event.CheckAndHandle(func(*ScheduledEvent, time.Time, *bbolt.Tx) bool {
+			event.CheckAndHandle(func(*ScheduledEvent, time.Time) bool {
 				handled = true
 				return false
-			}, test.now, nil)
+			}, test.now)
 
 			if handled != test.wantHandled {
 				t.Errorf("handled = %t, want %t", handled, test.wantHandled)

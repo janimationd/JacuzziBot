@@ -10,10 +10,9 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
-	"go.etcd.io/bbolt"
 )
 
-func TamaDeathHandler(event *models.ScheduledEvent, _ time.Time, tx *bbolt.Tx) bool {
+func TamaDeathHandler(event *models.ScheduledEvent, _ time.Time) bool {
 	var payload models.TamaDeathPayload
 
 	if session.Handle == nil {

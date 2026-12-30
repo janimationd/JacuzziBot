@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/janimationd/JacuzziBot/utils"
-	"go.etcd.io/bbolt"
 )
 
 // An event in the schedule.
@@ -50,9 +49,10 @@ type ScheduledEvent struct {
 //  4. The "now" param is a time you should use as "the time this event is executing at" in place of any additional
 //     time.Now() calls. This is the same time we use to determine if your event needs to be executed, so this
 //     maintains zero-gap timing within your logic between executions of the event.
-//  5. DO NOT initiate any new transactions in the events DB WITHOUT passing tx down and reusing it, or else the
-//     program WILL deadlock.
-type EventHandler func(event *ScheduledEvent, now time.Time, tx *bbolt.Tx) bool
+//  5. Handlers don't run inside of a database transaction, so other changes can happen in between your database calls.
+//     Changes that must happen together need to be in a single function in the db package.
+//  6. If the bot crashes while your handler is running, the event will be handled again after it restarts.
+type EventHandler func(event *ScheduledEvent, now time.Time) bool
 
 // Set NextTime to be the next wall clock-aligned Interval boundary.
 func (event *ScheduledEvent) Init() {
@@ -70,6 +70,11 @@ func (event *ScheduledEvent) Init() {
 	event.NextTime = result
 	log.Printf("ScheduledEvent \"%s\" initialized with NextTime = [%s]\n",
 		event.ID, utils.FormatUITime(event.NextTime))
+}
+
+// Returns whether it's time for the event to happen (or it was missed).
+func (event *ScheduledEvent) IsDue(now time.Time) bool {
+	return !now.Before(event.NextTime)
 }
 
 // Returns true if the event is not going to happen again, false otherwise.
@@ -96,7 +101,7 @@ func (event *ScheduledEvent) updateNextTime() bool {
 
 // Check if it's time for the event to happen, and then handle it and advance NextTime if yes. Returns whether or not
 // the event was modified.
-func (event *ScheduledEvent) CheckAndHandle(handler EventHandler, now time.Time, tx *bbolt.Tx) bool {
+func (event *ScheduledEvent) CheckAndHandle(handler EventHandler, now time.Time) bool {
 	modified := false
 
 	// If NextTime is more than RestartGapTolerance in the past, then the bot has been shut down for a while and we
@@ -112,10 +117,10 @@ func (event *ScheduledEvent) CheckAndHandle(handler EventHandler, now time.Time,
 			"Advancing NextTime to [%s] and skipping the Intervals we missed.\n",
 			event.ID, originalNextTime, event.NextTime)
 		modified = true
-	} else if !now.Before(event.NextTime) {
+	} else if event.IsDue(now) {
 		// If it's time to execute the event...
 		// Order of operands here is important: always execute the commands even if modified is already true.
-		modified = handler(event, now, tx) || modified
+		modified = handler(event, now) || modified
 		modified = event.updateNextTime() || modified
 	}
 	// See if LastCheckTime needs to be updated

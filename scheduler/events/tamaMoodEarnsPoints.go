@@ -10,7 +10,6 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
-	"go.etcd.io/bbolt"
 )
 
 // Tama pets that are very happy earn points for their owners.
@@ -21,7 +20,7 @@ var TamaMoodEarnsPointsAwarder = models.ScheduledEvent{
 	RestartGapTolerance: 2 * time.Hour,
 }
 
-func TamaMoodEarnsPointsHandler(event *models.ScheduledEvent, _ time.Time, _ *bbolt.Tx) bool {
+func TamaMoodEarnsPointsHandler(event *models.ScheduledEvent, _ time.Time) bool {
 	if session.Handle == nil {
 		log.Println("Discord session is nil, not earning any points from Tama mood.")
 		return false

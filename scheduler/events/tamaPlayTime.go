@@ -14,7 +14,6 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
-	"go.etcd.io/bbolt"
 )
 
 func chooseRandomOtherTama(firstTama *models.Tama, allTamas map[models.JacuzziId]*models.Tama) *models.Tama {
@@ -41,7 +40,6 @@ func interact(
 	tamaStale *models.Tama,
 	otherTamas map[models.JacuzziId]*models.Tama,
 	indent string,
-	tx *bbolt.Tx,
 ) (string, error) {
 	otherTamaStale := chooseRandomOtherTama(tamaStale, otherTamas)
 
@@ -76,13 +74,13 @@ func interact(
 		}
 		cause := fmt.Sprintf("An interaction with %s", interactingTama.GetNameAndId())
 		// Kick off the delayed workflow for a Tama dying (returns quickly).
-		tamas.HandleTamaDeathWorkflow(serverId, newlyDeadTama.Id, cause, tx)
+		tamas.HandleTamaDeathWorkflow(serverId, newlyDeadTama.Id, cause)
 	}
 
 	return result.Summary, nil
 }
 
-func TamaPlaytimeHandler(event *models.ScheduledEvent, _ time.Time, tx *bbolt.Tx) bool {
+func TamaPlaytimeHandler(event *models.ScheduledEvent, _ time.Time) bool {
 	log.Printf("Event %s executed.\n", event.ID)
 
 	if session.Handle == nil {
@@ -144,7 +142,7 @@ func TamaPlaytimeHandler(event *models.ScheduledEvent, _ time.Time, tx *bbolt.Tx
 			lastOwner = tama.Owner
 		}
 
-		summaryFirst, err := interact(serverId, tama, tamas, "", tx)
+		summaryFirst, err := interact(serverId, tama, tamas, "")
 		if err != nil {
 			log.Printf("Tama couldn't interact, skipping: %s\n", err.Error())
 			continue
@@ -153,7 +151,7 @@ func TamaPlaytimeHandler(event *models.ScheduledEvent, _ time.Time, tx *bbolt.Tx
 
 		// Handle the effect of the Social Butterfly trait (33% chance)
 		if tama.PositiveTraits.Contains(models.SocialButterfly) && 0 == rand.IntN(3) {
-			summarySecond, err := interact(serverId, tama, tamas, "  ", tx)
+			summarySecond, err := interact(serverId, tama, tamas, "  ")
 			if err != nil {
 				log.Printf("Tama couldn't interact again, skipping: %s\n", err.Error())
 				continue

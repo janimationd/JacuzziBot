@@ -8,7 +8,6 @@ import (
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
-	"go.etcd.io/bbolt"
 )
 
 // When X people are in a voice call, award them each Y points every minute.
@@ -19,7 +18,7 @@ var VoiceCallPointAwarder = models.ScheduledEvent{
 	RestartGapTolerance: 5 * time.Minute,
 }
 
-func VoiceCallPointAwarderHandler(event *models.ScheduledEvent, _ time.Time, _ *bbolt.Tx) bool {
+func VoiceCallPointAwarderHandler(event *models.ScheduledEvent, _ time.Time) bool {
 	if session.Handle == nil {
 		log.Println("Discord session is nil, not checking voice calls.")
 		return false

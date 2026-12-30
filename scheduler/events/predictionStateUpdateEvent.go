@@ -11,7 +11,6 @@ import (
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows"
-	"go.etcd.io/bbolt"
 )
 
 func SchedulePredictionStateUpdateEvent(
@@ -37,7 +36,7 @@ func SchedulePredictionStateUpdateEvent(
 		Handler:  "PredictionStateUpdateHandler",
 		Payload:  payloadBytes,
 	}
-	scheduled, err := db.ScheduleEvent(event, true, nil)
+	scheduled, err := db.ScheduleEvent(event, true)
 	if err != nil {
 		return nil, err
 	}
@@ -47,7 +46,7 @@ func SchedulePredictionStateUpdateEvent(
 	return event, nil
 }
 
-func PredictionStateUpdateHandler(event *models.ScheduledEvent, now time.Time, _ *bbolt.Tx) bool {
+func PredictionStateUpdateHandler(event *models.ScheduledEvent, now time.Time) bool {
 	payload := &models.PredictionStateUpdateEventPayload{}
 	err := json.Unmarshal(event.Payload, payload)
 	if err != nil {
