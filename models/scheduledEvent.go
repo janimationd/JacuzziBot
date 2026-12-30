@@ -21,9 +21,9 @@ type ScheduledEvent struct {
 	Interval time.Duration
 	// If this is a recurring event, this defines how long the bot has to be shut down for before we give up on trying
 	// to catch back up to where we were. For example: if Interval is X, this is Y, and the bot is shut down for longer
-	// than Y, then we don't race through all the Intervals we missed. Instead we just skip NextTime ahead to the next
-	// Interval boundary. In practice we don't expect long bot outages for the actual bot, but this happens often with
-	// our personal bot instances used for testing and local development.
+	// than Y, then we don't race through all the Intervals we missed. Instead we just skip NextTime ahead by however
+	// many Intervals it takes to be in the future. In practice we don't expect long bot outages for the actual bot, but
+	// this happens often with our personal bot instances used for testing and local development.
 	RestartGapTolerance time.Duration
 	// If the implementation of the event needs to use LastCheckTime for its logic, then set this to true. Otherwise
 	// should be false. The reason we don't assume true for every event is this causes a write back to the DB after
@@ -103,11 +103,11 @@ func (event *ScheduledEvent) CheckAndHandle(handler EventHandler, now time.Time,
 	// shouldn't iterate through every Interval since it last ran to catch back up. Instead skip ahead to what NextTime
 	// should next be.
 	shouldCheckRestartGapTolerance := event.Interval != 0 && event.RestartGapTolerance != 0
-	if shouldCheckRestartGapTolerance && time.Until(event.NextTime) <= -event.RestartGapTolerance {
+	if shouldCheckRestartGapTolerance && now.Sub(event.NextTime) >= event.RestartGapTolerance {
 		originalNextTime := event.NextTime
-		event.NextTime = time.Time{}
-		// Reinitialize the event to properly calculate NextTime from the Interval.
-		event.Init()
+		// Advance by whole Intervals, so that the event keeps its scheduled time (e.g. a daily event's time of day).
+		missedIntervals := now.Sub(event.NextTime)/event.Interval + 1
+		event.NextTime = event.NextTime.Add(missedIntervals * event.Interval)
 		log.Printf("Event %s's NextTime was [%s], which is too far in the past. "+
 			"Advancing NextTime to [%s] and skipping the Intervals we missed.\n",
 			event.ID, originalNextTime, event.NextTime)
