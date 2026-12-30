@@ -108,23 +108,30 @@ func (t table[T]) getById(tx *bolt.Tx, id models.JacuzziId) (*T, error) {
 	return record, err
 }
 
-// Load the record with the given ID, change it with fn, and save it, all in one transaction. Returns the new record.
-// If fn returns an error then nothing is saved.
+// Load the record with the given ID, change it with fn, and save it. Returns the new record. If this returns an error,
+// the caller must return it from the transaction so that nothing is saved.
+func (t table[T]) modifyByIdInTx(tx *bolt.Tx, id models.JacuzziId, fn func(record *T) error) (*T, error) {
+	record, err := t.getById(tx, id)
+	if err != nil {
+		return nil, err
+	}
+	if err = fn(record); err != nil {
+		return nil, err
+	}
+	if err = t.put(tx, models.BytesFromJacuzziId(id), record); err != nil {
+		return nil, err
+	}
+	return record, nil
+}
+
+// Like modifyByIdInTx, but in a transaction of its own.
 func (t table[T]) modifyById(serverId string, id models.JacuzziId, fn func(record *T) error) (*T, error) {
 	var record *T
-
 	err := updateServer(serverId, func(tx *bolt.Tx) error {
 		var err error
-		record, err = t.getById(tx, id)
-		if err != nil {
-			return err
-		}
-		if err = fn(record); err != nil {
-			return err
-		}
-		return t.put(tx, models.BytesFromJacuzziId(id), record)
+		record, err = t.modifyByIdInTx(tx, id, fn)
+		return err
 	})
-
 	if err != nil {
 		log.Printf("Couldn't modify %s %d: %s\n", t.noun, id, err.Error())
 		return nil, err

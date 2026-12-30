@@ -2,7 +2,6 @@ package tama
 
 import (
 	"fmt"
-	"log"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
@@ -93,29 +92,11 @@ var FeedTama = discordutil.SlashCommand{
 
 		const cost = constants.TamaFeedCost
 
-		// Deduct the points to feed it, then feed it.
+		// Pay for the food and feed it.
 		if errorMessage == "" {
-			user, err = db.ModifyUserPoints(serverId, userId, -cost)
+			tama, user, err = db.FeedTama(serverId, id, userId, cost, timezone)
 			if err != nil {
 				errorMessage = err.Error()
-			} else {
-				// Since now we have deducted points, we need to invert error handling to properly undo the point deduction if
-				// something goes wrong.
-				tama, err = db.FeedTama(serverId, id, timezone)
-				if err != nil {
-					log.Printf("Failed to feed Tama: %s\n", err.Error())
-					// Refund the cost of the food
-					var refundErr error
-					user, refundErr = db.ModifyUserPoints(serverId, userId, cost)
-					if refundErr != nil {
-						log.Printf("And also failed to refund user points: %s\n", refundErr.Error())
-						errorMessage = fmt.Sprintf("Failed to feed Tama (%s), and also failed to refund your points (%s)%s",
-							err.Error(), refundErr.Error(), constants.ErrorReportMessageSuffix)
-					} else {
-						errorMessage = fmt.Sprintf("Failed to feed Tama (%s)%s",
-							err.Error(), constants.ErrorReportMessageSuffix)
-					}
-				}
 			}
 		}
 

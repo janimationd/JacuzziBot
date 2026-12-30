@@ -4,6 +4,7 @@ import (
 	"os"
 	"testing"
 
+	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/models"
 	"go.etcd.io/bbolt"
@@ -20,16 +21,15 @@ func TestSellTamaWorkflowReportsFailedDelete(t *testing.T) {
 	if err := db.RegisterTamaChannel(serverId, channelId); err != nil {
 		t.Fatal(err)
 	}
-	tama, err := makeTamaEgg(serverId)
+	if _, err := db.ModifyUserPoints(serverId, userId, constants.TamaEggPurchaseCost); err != nil {
+		t.Fatal(err)
+	}
+	tama, _, err := BuyTamaEggWorkflow(serverId, channelId, userId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	tama.Owner = userId
-	if err := db.StoreTama(serverId, channelId, &tama); err != nil {
-		t.Fatal(err)
-	}
 
-	// Another Tama with corrupt data makes the delete fail after the payout has succeeded.
+	// Another Tama with corrupt data makes the sale fail partway through.
 	bolt, err := bbolt.Open("db/"+serverId+".db", 0600, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -53,6 +53,6 @@ func TestSellTamaWorkflowReportsFailedDelete(t *testing.T) {
 		t.Fatal(err)
 	}
 	if user.Points != 0 {
-		t.Errorf("User has %v points, want the payout reversed to 0", user.Points)
+		t.Errorf("User has %v points, want 0 since the sale failed", user.Points)
 	}
 }

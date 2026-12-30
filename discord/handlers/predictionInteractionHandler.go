@@ -240,20 +240,12 @@ func handlePlaceBetModal(
 		return fmt.Errorf("Wager \"%s\" is invalid. Wagers must be positive numbers.", wager)
 	}
 
-	// Try to deduct the wager from the user's points.
-	user, err := db.ModifyUserPoints(serverId, userId, -wagerFloat)
-	if err != nil {
-		return fmt.Errorf("Couldn't place wager: %w", err)
-	}
-
 	bet := models.PredictionBet{
 		OutcomeId: outcomeIdRune,
 		Wager:     wagerFloat,
 	}
-	p, err = db.PlaceBetOnPrediction(serverId, p.Id, userId, bet)
+	p, user, err := db.PlaceBetOnPrediction(serverId, p.Id, userId, bet)
 	if err != nil {
-		// Refund their wager
-		db.ModifyUserPoints(serverId, userId, wagerFloat)
 		return err
 	}
 	err = workflows.CreateOrUpdatePredictionMessage(p, "", now)
@@ -309,16 +301,8 @@ func handleRaiseBetModal(
 		return fmt.Errorf("Wager \"%s\" is invalid. Wagers must be positive numbers.", wager)
 	}
 
-	// Try to deduct the wager from the user's points.
-	user, err := db.ModifyUserPoints(serverId, userId, -wagerFloat)
+	p, user, err := db.RaiseBetOnPrediction(serverId, p.Id, userId, wagerFloat)
 	if err != nil {
-		return fmt.Errorf("Couldn't raise wager: %w", err)
-	}
-
-	p, err = db.RaiseBetOnPrediction(serverId, p.Id, userId, wagerFloat)
-	if err != nil {
-		// Refund their wager
-		db.ModifyUserPoints(serverId, userId, wagerFloat)
 		return err
 	}
 	err = workflows.CreateOrUpdatePredictionMessage(p, "", now)
@@ -385,42 +369,18 @@ func handleResolveModal(
 		message += fmt.Sprintf("\n- Proof: \"%s\"", proof)
 	}
 
-	p, err := db.ResolvePrediction(serverId, p.Id, outcomeIdRune)
+	p, payouts, err := db.ResolvePrediction(serverId, p.Id, outcomeIdRune)
 	if err != nil {
-		log.Printf("Couldn't resolve prediction: %s\n", err.Error())
-		// Respond to the interaction.
-		err2 := session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: err.Error(),
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
-		if err2 != nil {
-			log.Printf("Couldn't send prediction error response: %s\n", err2.Error())
-		}
 		return err
 	}
 
-	outcomePools := p.OutcomePools()
-	winningOutcomePool := outcomePools[outcomeIndex]
-
-	// Pay out all winners
-	if len(winningOutcomePool.Bets) > 0 {
+	if len(payouts) > 0 {
 		message += "\n## Winners"
-		for winnerId, wager := range winningOutcomePool.Bets {
-			winnings := p.PossibleGain(p.Bets[winnerId], outcomePools)
-			winningsPercent := winnings / wager * 100
-			winner, err := db.ModifyUserPoints(serverId, winnerId, winnings)
-			if err != nil {
-				str := fmt.Sprintf("Couldn't pay <@%s> their winnings: `%s`\n", winnerId, err.Error())
-				message += fmt.Sprintf("\n- %s", str)
-				log.Println(str)
-			} else {
-				message += fmt.Sprintf("\n- <@%s>: **+%s point%s** (+%s%%), *now at %s*",
-					winnerId, utils.FormatUIFloat(winnings), utils.Plural(winnings),
-					utils.FormatUIFloat(winningsPercent), utils.FormatUIFloat(winner.Points))
-			}
+		for winnerId, payout := range payouts {
+			winningsPercent := payout.Amount / p.Bets[winnerId].Wager * 100
+			message += fmt.Sprintf("\n- <@%s>: **+%s point%s** (+%s%%), *now at %s*",
+				winnerId, utils.FormatUIFloat(payout.Amount), utils.Plural(payout.Amount),
+				utils.FormatUIFloat(winningsPercent), utils.FormatUIFloat(payout.User.Points))
 		}
 	} else {
 		message += "\n## Nobody correctly guessed the outcome, everyone's a loser!"
@@ -473,38 +433,17 @@ func handleCancelModal(
 	message := fmt.Sprintf("# Prediction #%d has been cancelled!\n- Cancelled by <@%s>\n- Reason: `%s`",
 		p.Id, userId, reason)
 
-	p, err := db.CancelPrediction(serverId, p.Id)
+	p, refunds, err := db.CancelPrediction(serverId, p.Id)
 	if err != nil {
-		log.Printf("Couldn't cancel prediction: %s\n", err.Error())
-		// Respond to the interaction.
-		err2 := session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: err.Error(),
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
-		if err2 != nil {
-			log.Printf("Couldn't send prediction error response: %s\n", err2.Error())
-		}
 		return err
 	}
 
-	// Refund all bettors
-	if len(p.Bets) > 0 {
+	if len(refunds) > 0 {
 		message += "\n## Refunds"
-		for bettorId, bet := range p.Bets {
-			wager := bet.Wager
-			winner, err := db.ModifyUserPoints(serverId, bettorId, wager)
-			if err != nil {
-				str := fmt.Sprintf("Couldn't refund <@%s> their wager: `%s`\n", bettorId, err.Error())
-				message += fmt.Sprintf("\n- %s", str)
-				log.Println(str)
-			} else {
-				message += fmt.Sprintf("\n- <@%s>: refunded their %s point%s, *now at %s*",
-					bettorId, utils.FormatUIFloat(wager), utils.Plural(wager),
-					utils.FormatUIFloat(winner.Points))
-			}
+		for bettorId, refund := range refunds {
+			message += fmt.Sprintf("\n- <@%s>: refunded their %s point%s, *now at %s*",
+				bettorId, utils.FormatUIFloat(refund.Amount), utils.Plural(refund.Amount),
+				utils.FormatUIFloat(refund.User.Points))
 		}
 	} else {
 		message += "\n## Nobody bet, so no refunds required"

@@ -84,23 +84,48 @@ func GetTamaMinigameRole(serverId string) string {
 	return loadSetting(serverId, tamaMinigameRoleBucketName)
 }
 
+func storeTamaInTx(tx *bolt.Tx, channelId string, tama *models.Tama) error {
+	registeredChannelId := getSetting(tx, tamaChannelBucketName)
+	if registeredChannelId == "" {
+		return fmt.Errorf("No channel is registered as a Tama minigame yet.")
+	}
+	if registeredChannelId != channelId {
+		return fmt.Errorf("Tama must be created in the registered channel <#%s>.", registeredChannelId)
+	}
+	return tamaTable.put(tx, models.BytesFromJacuzziId(tama.Id), tama)
+}
+
 // If the Tama already exists, overwrites it. channelId is the channel the request originated from; if it isn't the
 // registered channel on this server then the request fails.
 func StoreTama(serverId string, channelId string, tama *models.Tama) error {
 	err := updateServer(serverId, func(tx *bolt.Tx) error {
-		registeredChannelId := getSetting(tx, tamaChannelBucketName)
-		if registeredChannelId == "" {
-			return fmt.Errorf("No channel is registered as a Tama minigame yet.")
-		}
-		if registeredChannelId != channelId {
-			return fmt.Errorf("Tama must be created in the registered channel <#%s>.", registeredChannelId)
-		}
-		return tamaTable.put(tx, models.BytesFromJacuzziId(tama.Id), tama)
+		return storeTamaInTx(tx, channelId, tama)
 	})
 	if err != nil {
 		log.Println("Couldn't store Tama:", err)
 	}
 	return err
+}
+
+// Charge the Tama's owner the cost, give the Tama a new ID, and store it. Returns the updated owner.
+func BuyTama(serverId string, channelId string, tama *models.Tama, cost float64) (models.User, error) {
+	var owner models.User
+	err := updateServer(serverId, func(tx *bolt.Tx) error {
+		var err error
+		owner, err = modifyPointsInTx(tx, tama.Owner, -cost, false)
+		if err != nil {
+			return err
+		}
+		tama.Id, err = claimNextJacuzziIdInTx(tx)
+		if err != nil {
+			return err
+		}
+		return storeTamaInTx(tx, channelId, tama)
+	})
+	if err != nil {
+		log.Println("Couldn't buy Tama:", err)
+	}
+	return owner, err
 }
 
 // Get the Tama from the database. Returns a descriptive error if the Tama doesn't exist.
@@ -243,65 +268,114 @@ func CareForTama(
 	return tama, result, hatched, nil
 }
 
-// Feed the Tama one food. Assumes you've already sold food to the Tama's owner successfully.
-func FeedTama(serverId string, tamaId models.JacuzziId, ownerTimezone *time.Location) (*models.Tama, error) {
-	return tamaTable.modifyById(serverId, tamaId, func(tama *models.Tama) error {
-		if tama.IsDead() {
-			return fmt.Errorf("Tama %s is dead, and can no longer be fed.", tama.GetNameAndId())
-		}
-		if tama.Hunger(ownerTimezone) == 0 {
-			return fmt.Errorf("This Tama is already full. You don't need to feed it again until tomorrow (your local time).")
-		}
-		// Reduce its hunger
-		tama.Feed(ownerTimezone)
-		return nil
-	})
-}
-
-type DeleteTamaResult struct {
-	// The updated state of the tama that was in love with the one that was deleted.
-	LoveTarget *models.Tama
-}
-
-// Delete the given Tama from the DB. This is permanent!
-func DeleteTama(serverId string, tamaId models.JacuzziId) (DeleteTamaResult, error) {
-	result := DeleteTamaResult{}
+// Charge the user the cost of one food, and feed it to the Tama. Returns the updated Tama and user.
+func FeedTama(
+	serverId string,
+	tamaId models.JacuzziId,
+	userId string,
+	cost float64,
+	ownerTimezone *time.Location,
+) (*models.Tama, models.User, error) {
+	var tama *models.Tama
+	var user models.User
 
 	err := updateServer(serverId, func(tx *bolt.Tx) error {
-		bucket := tx.Bucket([]byte(tamaTable.bucketName))
-		if bucket == nil {
-			return fmt.Errorf("Couldn't delete Tama because Tamas bucket doesn't exist.")
-		}
-		err := bucket.Delete(models.BytesFromJacuzziId(tamaId))
+		var err error
+		user, err = modifyPointsInTx(tx, userId, -cost, false)
 		if err != nil {
 			return err
 		}
-
-		// For each other remaining Tama:
-		// 1. Remove relationship score entries towards the deleted Tama
-		// 2. If it was in love with the deleted Tama, damage its mood (but don't kill it).
-		return tamaTable.forEach(tx, func(key []byte, otherTama *models.Tama, err error) error {
-			if err != nil {
-				return fmt.Errorf("Failed to process Tama %d during deletion: %w", models.JacuzziIdFromBytes(key), err)
+		tama, err = tamaTable.modifyByIdInTx(tx, tamaId, func(tama *models.Tama) error {
+			if tama.IsDead() {
+				return fmt.Errorf("Tama %s is dead, and can no longer be fed.", tama.GetNameAndId())
 			}
-
-			// The Tama in love with this one takes mood damage
-			if otherTama.LoveTarget == tamaId {
-				result.LoveTarget = otherTama
-				otherTama.Mood = max(otherTama.Mood-constants.TamaSaleLoveTargetMoodDamage, -models.TamaMoodLimit+1)
-				otherTama.LoveTarget = models.NoId
+			if tama.Hunger(ownerTimezone) == 0 {
+				return fmt.Errorf("This Tama is already full. You don't need to feed it again until tomorrow (your local time).")
 			}
-
-			// Delete the other tama's relationship entry towards this one
-			delete(otherTama.Relationships, tamaId)
-			return tamaTable.put(tx, key, otherTama)
+			// Reduce its hunger
+			tama.Feed(ownerTimezone)
+			return nil
 		})
+		return err
 	})
 
 	if err != nil {
-		log.Printf("Couldn't delete Tama: %s\n", err.Error())
+		log.Printf("Couldn't feed Tama %d: %s\n", tamaId, err.Error())
+		return nil, models.User{}, err
 	}
-	return result, err
+	return tama, user, nil
+}
+
+// Delete the Tama. This is permanent! Returns the updated state of the Tama that was in love with it, if any.
+func deleteTamaInTx(tx *bolt.Tx, tamaId models.JacuzziId) (*models.Tama, error) {
+	bucket := tx.Bucket([]byte(tamaTable.bucketName))
+	if bucket == nil {
+		return nil, fmt.Errorf("Couldn't delete Tama because Tamas bucket doesn't exist.")
+	}
+	err := bucket.Delete(models.BytesFromJacuzziId(tamaId))
+	if err != nil {
+		return nil, err
+	}
+
+	// For each other remaining Tama:
+	// 1. Remove relationship score entries towards the deleted Tama
+	// 2. If it was in love with the deleted Tama, damage its mood (but don't kill it).
+	var loveTarget *models.Tama
+	err = tamaTable.forEach(tx, func(key []byte, otherTama *models.Tama, err error) error {
+		if err != nil {
+			return fmt.Errorf("Failed to process Tama %d during deletion: %w", models.JacuzziIdFromBytes(key), err)
+		}
+
+		// The Tama in love with this one takes mood damage
+		if otherTama.LoveTarget == tamaId {
+			loveTarget = otherTama
+			otherTama.Mood = max(otherTama.Mood-constants.TamaSaleLoveTargetMoodDamage, -models.TamaMoodLimit+1)
+			otherTama.LoveTarget = models.NoId
+		}
+
+		// Delete the other tama's relationship entry towards this one
+		delete(otherTama.Relationships, tamaId)
+		return tamaTable.put(tx, key, otherTama)
+	})
+	return loveTarget, err
+}
+
+type SellTamaResult struct {
+	// The final state of the deleted Tama
+	DeletedTama *models.Tama
+	// The full user details of its owner
+	Owner models.User
+	// If the Tama was in love, the full updated details of the target of its love
+	LoveTargetTama *models.Tama
+}
+
+// Delete the Tama and pay its owner its sell value. Fails if the user doesn't own it (anymore).
+func SellTama(serverId string, userId string, tamaId models.JacuzziId) (SellTamaResult, error) {
+	result := SellTamaResult{}
+
+	err := updateServer(serverId, func(tx *bolt.Tx) error {
+		var err error
+		result.DeletedTama, err = tamaTable.getById(tx, tamaId)
+		if err != nil {
+			return err
+		}
+		if result.DeletedTama.Owner != userId {
+			return fmt.Errorf("You can only sell Tamas that you own.")
+		}
+		result.LoveTargetTama, err = deleteTamaInTx(tx, tamaId)
+		if err != nil {
+			return err
+		}
+		sellValue, _ := result.DeletedTama.SellValueAndEquation()
+		result.Owner, err = modifyPointsInTx(tx, userId, sellValue, false)
+		return err
+	})
+
+	if err != nil {
+		log.Printf("Couldn't sell Tama %d: %s\n", tamaId, err.Error())
+		return SellTamaResult{}, err
+	}
+	return result, nil
 }
 
 // Create a pending transfer. Returns an error if the Tama already has one.

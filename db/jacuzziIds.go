@@ -13,19 +13,28 @@ import (
 const nextIdBucketName string = "NextJacuzziId"
 const nextIdKey string = "next"
 
-// Claim the next available JacuzziId. Internally increments the next available value.
-func ClaimNextJacuzziId(serverId string) (models.JacuzziId, error) {
+// Claim the next available JacuzziId as part of a larger transaction.
+func claimNextJacuzziIdInTx(tx *bolt.Tx) (models.JacuzziId, error) {
 	nextId := models.JacuzziId(1)
 
+	bucket, err := tx.CreateBucketIfNotExists([]byte(nextIdBucketName))
+	if err != nil {
+		return models.NoId, err
+	}
+	if nextIdBytes := bucket.Get([]byte(nextIdKey)); nextIdBytes != nil {
+		nextId = models.JacuzziIdFromBytes(nextIdBytes)
+	}
+	return nextId, bucket.Put([]byte(nextIdKey), models.BytesFromJacuzziId(nextId+1))
+}
+
+// Claim the next available JacuzziId. Internally increments the next available value.
+func ClaimNextJacuzziId(serverId string) (models.JacuzziId, error) {
+	var nextId models.JacuzziId
+
 	err := updateServer(serverId, func(tx *bolt.Tx) error {
-		bucket, err := tx.CreateBucketIfNotExists([]byte(nextIdBucketName))
-		if err != nil {
-			return err
-		}
-		if nextIdBytes := bucket.Get([]byte(nextIdKey)); nextIdBytes != nil {
-			nextId = models.JacuzziIdFromBytes(nextIdBytes)
-		}
-		return bucket.Put([]byte(nextIdKey), models.BytesFromJacuzziId(nextId+1))
+		var err error
+		nextId, err = claimNextJacuzziIdInTx(tx)
+		return err
 	})
 
 	if err != nil {

@@ -79,3 +79,32 @@ func TestUserTimezoneAndFlair(t *testing.T) {
 	}
 	checkUser(t, models.User{UserId: "user", Points: 150, Timezone: "Europe/Paris"})
 }
+
+func TestGiveAndGamblePoints(t *testing.T) {
+	useTempDb(t)
+	if _, err := ModifyUserPoints(testServerId, "a", 50); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := GivePoints(testServerId, "a", "b", 60); err == nil {
+		t.Error("Giving more than they have should fail")
+	}
+	checkUser(t, models.User{UserId: "a", Points: 50})
+	checkUser(t, models.User{UserId: "b"})
+	giver, recipient, err := GivePoints(testServerId, "a", "b", 20)
+	if err != nil || giver.Points != 30 || recipient.Points != 20 {
+		t.Errorf("Got %+v, %+v, %v, want 30 and 20 points", giver, recipient, err)
+	}
+
+	if _, err := GamblePoints(testServerId, "a", 40, 80); err == nil {
+		t.Error("Wagering more than they have should fail, even if they'd win")
+	}
+	checkUser(t, models.User{UserId: "a", Points: 30})
+	if user, err := GamblePoints(testServerId, "a", 10, 30); err != nil || user.Points != 50 {
+		t.Errorf("Got %+v, %v, want 50 points after winning", user, err)
+	}
+	if user, err := GamblePoints(testServerId, "a", 10, 0); err != nil || user.Points != 40 {
+		t.Errorf("Got %+v, %v, want 40 points after losing", user, err)
+	}
+	checkUser(t, models.User{UserId: "a", Points: 40})
+}

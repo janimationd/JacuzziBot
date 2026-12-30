@@ -77,7 +77,7 @@ func TestMissingTama(t *testing.T) {
 		_, ownerErr := ChangeTamaOwner(testServerId, 9, "a", true)
 		_, nameErr := NameTama(testServerId, 9, "a")
 		_, _, _, careErr := CareForTama(testServerId, 9, time.UTC)
-		_, feedErr := FeedTama(testServerId, 9, time.UTC)
+		_, _, feedErr := FeedTama(testServerId, 9, "user", 0, time.UTC)
 		_, deathErr := TamaReactToDeath(testServerId, 9, 1)
 		_, hungerErr := TamaReactToHunger(testServerId, 9, time.UTC)
 		_, instigatorErr := TamaInteract(testServerId, 9, 1, "")
@@ -117,8 +117,17 @@ func TestCareAndFeed(t *testing.T) {
 		t.Errorf("Caring gave %+v, %t, %v, want +1 mood", mood, hatched, err)
 	}
 
-	if _, err := FeedTama(testServerId, 2, time.UTC); err != nil {
+	if _, _, err := FeedTama(testServerId, 2, "user", 10, time.UTC); err == nil {
+		t.Error("Feeding without enough points should fail")
+	}
+	if got := mustGetTama(t, 2); got.LastHunger != 2 {
+		t.Errorf("Hunger = %d, want 2 since the food wasn't paid for", got.LastHunger)
+	}
+	if _, err := ModifyUserPoints(testServerId, "user", 15); err != nil {
 		t.Fatal(err)
+	}
+	if _, user, err := FeedTama(testServerId, 2, "user", 10, time.UTC); err != nil || user.Points != 5 {
+		t.Fatalf("Got %+v, %v, want 5 points left", user, err)
 	}
 	if got := mustGetTama(t, 2); got.Mood != 1 || got.LastHunger >= 2 {
 		t.Errorf("Mood = %d, hunger = %d, want mood 1 and less hunger", got.Mood, got.LastHunger)
@@ -126,9 +135,10 @@ func TestCareAndFeed(t *testing.T) {
 	if _, _, _, err := CareForTama(testServerId, 3, time.UTC); err == nil {
 		t.Error("Caring for a dead Tama should fail")
 	}
-	if _, err := FeedTama(testServerId, 3, time.UTC); err == nil {
-		t.Error("Feeding a dead Tama should fail")
+	if _, _, err := FeedTama(testServerId, 3, "user", 5, time.UTC); err == nil || !strings.Contains(err.Error(), "dead") {
+		t.Errorf("err = %v, want it to say the Tama is dead", err)
 	}
+	checkUser(t, models.User{UserId: "user", Points: 5})
 }
 
 func TestOwnershipAndTransfers(t *testing.T) {
@@ -230,4 +240,56 @@ func TestBackupWipeRestore(t *testing.T) {
 	if err := RestoreTamaBucketsFromBackup(testServerId, "nonsense"); err == nil {
 		t.Error("Restoring a backup that doesn't exist should fail")
 	}
+}
+
+func TestBuyTama(t *testing.T) {
+	useTempDb(t)
+	if err := RegisterTamaChannel(testServerId, testChannelId); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ModifyUserPoints(testServerId, "user", 150); err != nil {
+		t.Fatal(err)
+	}
+
+	// Failed purchases don't cost anything or use up an ID.
+	if _, err := BuyTama(testServerId, "other", &models.Tama{Owner: "user"}, 100); err == nil {
+		t.Error("Buying from another channel should fail")
+	}
+	if _, err := BuyTama(testServerId, testChannelId, &models.Tama{Owner: "user"}, 200); err == nil {
+		t.Error("Buying without enough points should fail")
+	}
+	checkUser(t, models.User{UserId: "user", Points: 150})
+
+	tama := &models.Tama{Owner: "user"}
+	if user, err := BuyTama(testServerId, testChannelId, tama, 100); err != nil || user.Points != 50 || tama.Id != 1 {
+		t.Errorf("Got %+v, ID %d, %v, want 50 points left and ID 1", user, tama.Id, err)
+	}
+	checkUser(t, models.User{UserId: "user", Points: 50})
+	if got := mustGetTama(t, 1).Owner; got != "user" {
+		t.Errorf("Owner = %q, want user", got)
+	}
+}
+
+func TestSellTama(t *testing.T) {
+	useTempDb(t)
+	tama := newHatchedTama(1)
+	tama.Owner = "new-owner"
+	tama.HatchedTime -= 10 * 24 * 60 * 60
+	storeTestTamas(t, tama)
+
+	// E.g. they transferred it before confirming the sale.
+	if _, err := SellTama(testServerId, "old-owner", 1); err == nil {
+		t.Error("Selling someone else's Tama should fail")
+	}
+	mustGetTama(t, 1)
+
+	result, err := SellTama(testServerId, "new-owner", 1)
+	if err != nil || result.Owner.Points <= 0 {
+		t.Fatalf("Got %+v, %v, want the owner to be paid", result.Owner, err)
+	}
+	checkUser(t, result.Owner)
+	if _, err := SellTama(testServerId, "new-owner", 1); err == nil {
+		t.Error("Selling it twice should fail")
+	}
+	checkUser(t, result.Owner)
 }

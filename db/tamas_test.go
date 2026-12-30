@@ -66,7 +66,7 @@ func TestNameTamaRejectsDuplicateName(t *testing.T) {
 	}
 }
 
-func TestDeleteTamaUpdatesAllOthers(t *testing.T) {
+func TestSellTamaUpdatesAllOthers(t *testing.T) {
 	useTempDb(t)
 	const numTamas = 50
 	const deletedId = models.JacuzziId(25)
@@ -75,6 +75,7 @@ func TestDeleteTamaUpdatesAllOthers(t *testing.T) {
 	for id := models.JacuzziId(1); id <= numTamas; id++ {
 		tama := &models.Tama{
 			Id:            id,
+			Owner:         "owner",
 			Relationships: map[models.JacuzziId]models.RelationshipScore{deletedId: 3, 100: 2},
 		}
 		if id == loverId {
@@ -84,12 +85,12 @@ func TestDeleteTamaUpdatesAllOthers(t *testing.T) {
 	}
 	storeTestTamas(t, tamas...)
 
-	result, err := DeleteTama(testServerId, deletedId)
+	result, err := SellTama(testServerId, "owner", deletedId)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if result.LoveTarget == nil || result.LoveTarget.Id != loverId {
-		t.Errorf("LoveTarget = %v, want Tama %d", result.LoveTarget, loverId)
+	if result.LoveTargetTama == nil || result.LoveTargetTama.Id != loverId {
+		t.Errorf("LoveTargetTama = %v, want Tama %d", result.LoveTargetTama, loverId)
 	}
 
 	remaining, err := GetAllTamas(testServerId, "", false, false)

@@ -7,7 +7,6 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
@@ -73,14 +72,20 @@ var Gamble = discordutil.SlashCommand{
 			return
 		}
 
-		// Subtract their wager now to make sure they have the required amount of points.
-		user, err := db.ModifyUserPoints(interaction.GuildID, userId, -wager)
+		// Determine win or loss. They have a 1 in N chance to actually win.
+		win := rand.Intn(int(chance)) == 0
+		var winnings float64
+		if win {
+			winnings = wager * float64(chance)
+		}
+
+		user, err := db.GamblePoints(interaction.GuildID, userId, wager, winnings)
 		if err != nil {
 			// The error will have a user-facing message in the case where they don't have enough points.
 			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseChannelMessageWithSource,
 				Data: &discordgo.InteractionResponseData{
-					Content: "Failed to deduct wager from your balance:\n\n" + err.Error(),
+					Content: "Failed to gamble your points:\n\n" + err.Error(),
 					Flags:   discordgo.MessageFlagsEphemeral,
 				},
 			})
@@ -90,40 +95,12 @@ var Gamble = discordutil.SlashCommand{
 		message := fmt.Sprintf("<@%s> wagered %s point%s with a 1 in %d chance of winning...",
 			userId, utils.FormatUIFloat(wager), utils.Plural(wager), chance)
 
-		// Determine win or loss. They have a 1 in N chance to actually win.
-		win := rand.Intn(int(chance)) == 0
-
 		if win {
-			winnings := wager * float64(chance)
 			net := winnings - wager
 			message += fmt.Sprintf("\n\n**And won %s point%s back** (+%s point%s net) :money_mouth:",
 				utils.FormatUIFloat(winnings), utils.Plural(winnings), utils.FormatUIFloat(net), utils.Plural(net))
-
-			// Give them their winnings
-			user, err = db.ModifyUserPoints(interaction.GuildID, userId, winnings)
-			if err != nil {
-				log.Printf("Failed to modify points for %s (%s): %s\n",
-					userId, interaction.Member.User.DisplayName(), err.Error())
-				message += fmt.Sprintf("\n\nThough we failed to award your points: %s", err.Error())
-
-				// Try to refund their wager
-				user, err = db.ModifyUserPoints(interaction.GuildID, userId, wager)
-				if err != nil {
-					log.Println("Also failed to refund their wager:", err)
-					message += fmt.Sprintf("\n\nWe also failed to refund your wager%s: %s",
-						constants.ErrorReportMessageSuffix, err.Error())
-				} else {
-					message += "\n\nWe have refunded their wager."
-				}
-			}
 		} else {
 			message += "\n\n**And lost the gamble** :frowning2:"
-		}
-
-		// If there was an error, privately show the feedback message to the user.
-		var flags discordgo.MessageFlags
-		if err != nil {
-			flags = discordgo.MessageFlagsEphemeral
 		}
 
 		message += fmt.Sprintf(" They now have %s point%s.",
@@ -133,7 +110,6 @@ var Gamble = discordutil.SlashCommand{
 			Type: discordgo.InteractionResponseChannelMessageWithSource,
 			Data: &discordgo.InteractionResponseData{
 				Content: message,
-				Flags:   flags,
 			},
 		})
 	},

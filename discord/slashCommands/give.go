@@ -9,7 +9,6 @@ import (
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
-	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
@@ -92,38 +91,11 @@ var Give = discordutil.SlashCommand{
 			}
 		}
 
-		// Modify database. First try to subtract the user's own points, then add them to the recipient's.
-		// Error handling is complicated since we want to gracefully fail when possible.
-		var userAfter, recipientAfter models.User
-		var err error
-		userAfter, err = db.ModifyUserPoints(interaction.GuildID, interaction.Member.User.ID, -amount)
+		userAfter, recipientAfter, err := db.GivePoints(
+			interaction.GuildID, interaction.Member.User.ID, recipient.ID, amount)
 		if err != nil {
 			responseMessage = err.Error()
 			success = false
-		} else {
-			recipientAfter, err = db.ModifyUserPoints(interaction.GuildID, recipient.ID, amount)
-			if err != nil {
-				str := fmt.Sprintf(
-					"Failed to grant given points to %s (%s)",
-					recipient.ID,
-					recipientName,
-				)
-				log.Println(str+":", err)
-				responseMessage = str
-				success = false
-				// Refund the subtracted points since the give failed
-				userAfter, err = db.ModifyUserPoints(interaction.GuildID, interaction.Member.User.ID, amount)
-				if err != nil {
-					str := fmt.Sprintf(
-						"Also failed to refund points to %s (%s)",
-						interaction.Member.User.ID,
-						interaction.Member.User.DisplayName(),
-					)
-					log.Println(str+":", err)
-					responseMessage += ". " + str
-				}
-				responseMessage += constants.ErrorReportMessageSuffix
-			}
 		}
 
 		// Respond with feedback message
