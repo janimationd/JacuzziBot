@@ -7,6 +7,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows"
@@ -16,7 +17,7 @@ const UpgradeFlairConfirmId = "UpgradeFlair:Confirm"
 const UpgradeFlairCancelId = "UpgradeFlair:Cancel"
 
 // Uppgrade the user's flair level using points.
-var UpgradeFlair = models.SlashCommand{
+var UpgradeFlair = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "upgrade-flair",
 		Description: "Upgrade your cosmetic flair level, changing the color of your name in the server sidebar.",

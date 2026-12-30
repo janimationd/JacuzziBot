@@ -9,12 +9,12 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Users can gamble their points away.
-var Gamble = models.SlashCommand{
+var Gamble = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "gamble",
 		Description: "Wager some of your points, gambling to maybe earn more!",
@@ -38,8 +38,8 @@ var Gamble = models.SlashCommand{
 		userId := interaction.Member.User.ID
 
 		// Extract options/parameters
-		chance := utils.GetCommandOption(interaction, "chance").IntValue()
-		wager := utils.GetCommandOption(interaction, "wager").FloatValue()
+		chance := discordutil.GetCommandOption(interaction, "chance").IntValue()
+		wager := discordutil.GetCommandOption(interaction, "wager").FloatValue()
 
 		// Validations
 

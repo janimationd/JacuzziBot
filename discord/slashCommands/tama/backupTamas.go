@@ -6,11 +6,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 // Backup the current state of the Tamas minigame to a file.
-var BackupTamas = models.SlashCommand{
+var BackupTamas = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:                     "backup-tamas",
 		Description:              "Backup the current state of the Tamas minigame to a file.",

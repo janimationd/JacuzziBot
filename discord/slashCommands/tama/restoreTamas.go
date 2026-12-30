@@ -6,12 +6,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 // DANGEROUS!!! Restore the Tamas minigame from a previous file backup.
-var RestoreTamas = models.SlashCommand{
+var RestoreTamas = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "restore-tamas",
 		Description: "DANGEROUS!!! Restore the Tamas minigame from a previous file backup.",
@@ -33,8 +32,8 @@ var RestoreTamas = models.SlashCommand{
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		serverId := interaction.GuildID
 		userId := interaction.Member.User.ID
-		timestamp := utils.GetCommandOption(interaction, "timestamp").StringValue()
-		confirm := utils.GetCommandOption(interaction, "confirm").StringValue()
+		timestamp := discordutil.GetCommandOption(interaction, "timestamp").StringValue()
+		confirm := discordutil.GetCommandOption(interaction, "confirm").StringValue()
 
 		var message string
 		flags := discordgo.MessageFlagsEphemeral

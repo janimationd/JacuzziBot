@@ -7,7 +7,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 )
@@ -16,7 +16,7 @@ const buyTamaEggCommandName string = "BuyTamaEgg"
 const BuyTamaEggConfirmPurchaseId string = buyTamaEggCommandName + ":ConfirmPurchase"
 const BuyTamaEggCancelPurchaseId string = buyTamaEggCommandName + ":CancelPurchase"
 
-var BuyTamaEgg = models.SlashCommand{
+var BuyTamaEgg = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "buy-tama-egg",
 		Description: "Buy a Tama egg. Cost increases the more you buy; you'll be asked to confirm purchase cost.",

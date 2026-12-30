@@ -9,6 +9,7 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
@@ -41,7 +42,7 @@ func canUserClaimEgg(serverId string, userId string, tama *models.Tama) (bool, s
 }
 
 // Claim an unclaimed Tama egg
-var ClaimTamaEgg = models.SlashCommand{
+var ClaimTamaEgg = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "claim-tama-egg",
 		Description: "Claim an unclaimed Tama egg.",
@@ -55,7 +56,7 @@ var ClaimTamaEgg = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := utils.GetCommandOption(interaction, "id").IntValue()
+		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
 		id := models.JacuzziId(intId)
 		userId := interaction.Member.User.ID
 		serverId := interaction.GuildID

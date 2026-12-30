@@ -9,6 +9,7 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
@@ -18,7 +19,7 @@ const sellTamaCommandName string = "SellTama"
 const SellTamaConfirmSaleId string = sellTamaCommandName + ":Y"
 const SellTamaCancelSaleId string = sellTamaCommandName + ":N"
 
-var SellTama = models.SlashCommand{
+var SellTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "sell-tama",
 		Description: "Sell a Tama, removing it from the game permanently. Value increases with age and mood.",
@@ -42,8 +43,8 @@ var SellTama = models.SlashCommand{
 		userId := interaction.Member.User.ID
 
 		// Argument parsing
-		intId := utils.GetCommandOption(interaction, "id").IntValue()
-		flavorTextOption := utils.GetCommandOption(interaction, "flavor-text")
+		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
+		flavorTextOption := discordutil.GetCommandOption(interaction, "flavor-text")
 		flavorText := ""
 		if flavorTextOption != nil {
 			flavorText = flavorTextOption.StringValue()

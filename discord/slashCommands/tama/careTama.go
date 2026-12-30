@@ -8,13 +8,14 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 )
 
 // Care for a Tama/egg
-var CareTama = models.SlashCommand{
+var CareTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "care-tama",
 		Description: "Care for a Tama. Eggs get closer to hatching (24hr cooldown); Tamas get happier (8hr cooldown).",
@@ -28,7 +29,7 @@ var CareTama = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := utils.GetCommandOption(interaction, "id").IntValue()
+		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
 		id := models.JacuzziId(intId)
 		userId := interaction.Member.User.ID
 		serverId := interaction.GuildID

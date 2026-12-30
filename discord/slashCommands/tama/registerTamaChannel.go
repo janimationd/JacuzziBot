@@ -6,13 +6,13 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 // Only allow users with "Manage Guild/Server" permission to run this command.
 var perm = int64(discordgo.PermissionManageGuild)
 
-var RegisterTamaChannel = models.SlashCommand{
+var RegisterTamaChannel = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:                     "register-tama-channel",
 		Description:              "Registers the current channel as a Tama minigame.",

@@ -4,8 +4,8 @@ A fun Discord bot with the features described in [`utils\help.go`](https://githu
 The code is organized as follows:
 - `constants/`: constant values
 - `db/`: database-related functionality. Stores persistent data on disk using [the bbolt library](https://github.com/etcd-io/bbolt) for later fetching.
-- `discord/`: logic specific to Discord. This bot might eventually evolve to interact with multiple services/APIs so this is where anything Discord-specific lives. The bot listens and responds to events from the Discord API by utilizing [the discordgo library](https://github.com/bwmarrin/discordgo).
-- `errors/`: custom error types
+- `discord/`: logic specific to Discord. This bot might eventually evolve to interact with multiple services/APIs so this is where anything Discord-specific lives. The bot listens and responds to events from the Discord API by utilizing [the discordgo library](https://github.com/bwmarrin/discordgo). Helpers shared by the Discord code live in `discord/discordutil/`. `models/`, `utils/` and `db/` should not depend on anything Discord-specific.
+- `errs/`: custom error types
 - `models/`: model object types
 - `scheduler/`: code related to scheduled events
 - `utils/`: utility functions

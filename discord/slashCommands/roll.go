@@ -6,12 +6,11 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
-	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 // Roll an X-sided die.
-var Roll = models.SlashCommand{
+var Roll = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "roll",
 		Description: "Roll X Y-sided dice.",
@@ -32,8 +31,8 @@ var Roll = models.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Extract options/parameters
-		sides64 := utils.GetCommandOption(interaction, "sides").IntValue()
-		countOpt := utils.GetCommandOption(interaction, "count")
+		sides64 := discordutil.GetCommandOption(interaction, "sides").IntValue()
+		countOpt := discordutil.GetCommandOption(interaction, "count")
 		count := 1
 		if countOpt != nil {
 			count = int(countOpt.IntValue())

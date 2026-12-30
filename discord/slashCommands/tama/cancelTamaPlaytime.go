@@ -7,14 +7,13 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 const invalidEventIdMessage = "You must provide a valid ID for an existing playtime event this server."
 
 // Cancel an existing scheduled playtime by ID.
-var CancelTamaPlaytime = models.SlashCommand{
+var CancelTamaPlaytime = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "cancel-tama-playtime",
 		Description: "Cancel an existing scheduled playtime by ID.",
@@ -30,7 +29,7 @@ var CancelTamaPlaytime = models.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Extract options/parameters
-		eventId := utils.GetCommandOption(interaction, "id").StringValue()
+		eventId := discordutil.GetCommandOption(interaction, "id").StringValue()
 		serverId := interaction.GuildID
 
 		// Check if this is being executed in the registered channel.

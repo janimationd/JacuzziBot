@@ -11,7 +11,7 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 var timezoneRegions = map[string][]string{
@@ -116,7 +116,7 @@ func getRegionChoices() []*discordgo.ApplicationCommandOptionChoice {
 }
 
 // Allow users to set their timezone with the bot, which can be used for other features.
-var SetTimezone = models.SlashCommand{
+var SetTimezone = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name: "set-timezone",
 		Description: fmt.Sprintf("Tell %s what your local timezone is (used by other features).",

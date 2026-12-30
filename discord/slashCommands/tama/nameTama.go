@@ -10,12 +10,12 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Name a Tama
-var NameTama = models.SlashCommand{
+var NameTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "name-tama",
 		Description: "Name a Tama. Tamas can only be named after hatching.",
@@ -35,9 +35,9 @@ var NameTama = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := utils.GetCommandOption(interaction, "id").IntValue()
+		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
 		id := models.JacuzziId(intId)
-		newName := utils.GetCommandOption(interaction, "new-name").StringValue()
+		newName := discordutil.GetCommandOption(interaction, "new-name").StringValue()
 		userId := interaction.Member.User.ID
 		serverId := interaction.GuildID
 

@@ -8,14 +8,14 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 var perms = int64(discordgo.PermissionManageGuild)
 
 // Admins can award users points.
-var Award = models.SlashCommand{
+var Award = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "award",
 		Description: "Award a user some points.",
@@ -43,9 +43,9 @@ var Award = models.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Extract options/parameters
-		recipient := utils.GetCommandOption(interaction, "recipient").UserValue(nil)
-		amount := utils.GetCommandOption(interaction, "amount").FloatValue()
-		reasonStr := utils.GetCommandOption(interaction, "reason").StringValue()
+		recipient := discordutil.GetCommandOption(interaction, "recipient").UserValue(nil)
+		amount := discordutil.GetCommandOption(interaction, "amount").FloatValue()
+		reasonStr := discordutil.GetCommandOption(interaction, "reason").StringValue()
 
 		// We explicitly allow negative amounts so this can be used to undo incorrectly awarded points too.
 

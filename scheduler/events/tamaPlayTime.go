@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 	"go.etcd.io/bbolt"
 )
@@ -165,7 +165,7 @@ func TamaPlaytimeHandler(event *models.ScheduledEvent, _ time.Time, tx *bbolt.Tx
 	}
 
 	// Send the summary message to the channel
-	err = utils.SendLongMessage(channelId, summary)
+	err = discordutil.SendLongMessage(channelId, summary)
 	if err != nil {
 		log.Printf("Couldn't send Tama playtime message(s): %s\n", err.Error())
 	}

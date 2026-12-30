@@ -11,13 +11,13 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 )
 
 // Check the status of a Tama
-var CheckTama = models.SlashCommand{
+var CheckTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "check-tama",
 		Description: "Check the status of a Tama (or all your Tamas).",
@@ -31,7 +31,7 @@ var CheckTama = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		idOption := utils.GetCommandOption(interaction, "id")
+		idOption := discordutil.GetCommandOption(interaction, "id")
 		useSingleId := idOption != nil
 		var intId int64
 		var id models.JacuzziId
@@ -114,9 +114,9 @@ var CheckTama = models.SlashCommand{
 		}
 
 		// Handle trunaction of extremely long tama status lists.
-		if errorMessage == "" && len([]rune(message)) > utils.DiscordMessageRuneLimit {
+		if errorMessage == "" && len([]rune(message)) > discordutil.DiscordMessageRuneLimit {
 			appendix := "[truncated]"
-			messages := utils.SplitMessage(message, utils.DiscordMessageRuneLimit-len([]rune(appendix)))
+			messages := discordutil.SplitMessage(message, discordutil.DiscordMessageRuneLimit-len([]rune(appendix)))
 			message = messages[0] + appendix
 		}
 

@@ -7,11 +7,11 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
 // Create a prediction with possible outcomes that users can bet on.
-var CreatePrediction = models.SlashCommand{
+var CreatePrediction = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "create-prediction",
 		Description: "Create a prediction with possible outcomes that users can bet on.",

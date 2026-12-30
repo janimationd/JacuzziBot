@@ -6,20 +6,20 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/discord/handlers"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/discord/slashCommands"
 	"github.com/janimationd/JacuzziBot/discord/slashCommands/tama"
-	"github.com/janimationd/JacuzziBot/models"
 )
 
-func add(m *map[string]*models.SlashCommand, slashCommand *models.SlashCommand) {
+func add(m *map[string]*discordutil.SlashCommand, slashCommand *discordutil.SlashCommand) {
 	(*m)[slashCommand.Command.Name] = slashCommand
 }
 
-var commands = map[string]*models.SlashCommand{}
+var commands = map[string]*discordutil.SlashCommand{}
 
-var registeredCommands []*models.SlashCommand
+var registeredCommands []*discordutil.SlashCommand
 
 // This is going to be significantly reworked by code changes Araceli is working on, so I'm not worried about making
 // this super scalable right now.

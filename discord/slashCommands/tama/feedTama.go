@@ -9,12 +9,13 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Feed a Tama to reduce its hunger by 1.
-var FeedTama = models.SlashCommand{
+var FeedTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name: "feed-tama",
 		Description: fmt.Sprintf("Pay %s point%s to Feed a Tama, reducing its hunger by 1.",
@@ -29,7 +30,7 @@ var FeedTama = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		idOption := utils.GetCommandOption(interaction, "id")
+		idOption := discordutil.GetCommandOption(interaction, "id")
 		intId := idOption.IntValue()
 		id := models.JacuzziId(intId)
 

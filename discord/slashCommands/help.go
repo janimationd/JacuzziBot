@@ -3,12 +3,12 @@ package slashCommands
 import (
 	"github.com/bwmarrin/discordgo"
 
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Print the help string
-var Help = models.SlashCommand{
+var Help = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "help",
 		Description: "Display supported features and commands.",

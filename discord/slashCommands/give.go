@@ -8,12 +8,13 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Users can give each other their points.
-var Give = models.SlashCommand{
+var Give = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "give",
 		Description: "Give another user some of your points",
@@ -42,9 +43,9 @@ var Give = models.SlashCommand{
 		success := true
 
 		// Extract options/parameters
-		recipient := utils.GetCommandOption(interaction, "recipient").UserValue(nil)
-		amount := utils.GetCommandOption(interaction, "amount").FloatValue()
-		message := utils.GetCommandOption(interaction, "message")
+		recipient := discordutil.GetCommandOption(interaction, "recipient").UserValue(nil)
+		amount := discordutil.GetCommandOption(interaction, "amount").FloatValue()
+		message := discordutil.GetCommandOption(interaction, "message")
 		var messageStr string
 		if message != nil {
 			messageStr = message.StringValue()

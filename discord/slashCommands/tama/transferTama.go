@@ -7,8 +7,8 @@ import (
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 )
 
@@ -17,7 +17,7 @@ const TransferTamaAcceptTransferId string = transferTamaCommandName + ":AcceptTr
 const TransferTamaCancelTransferId string = transferTamaCommandName + ":CancelTransfer"
 
 // Transfer a Tama to another person
-var TransferTama = models.SlashCommand{
+var TransferTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "transfer-tama",
 		Description: "Transfer a Tama to another person.",
@@ -38,9 +38,9 @@ var TransferTama = models.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := utils.GetCommandOption(interaction, "id").IntValue()
+		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
 		tamaId := models.JacuzziId(intId)
-		newOwnerDiscordUser := utils.GetCommandOption(interaction, "new-owner").UserValue(session)
+		newOwnerDiscordUser := discordutil.GetCommandOption(interaction, "new-owner").UserValue(session)
 		newOwnerId := newOwnerDiscordUser.ID
 		userId := interaction.Member.User.ID
 		serverId := interaction.GuildID

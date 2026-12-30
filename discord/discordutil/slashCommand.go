@@ -1,4 +1,4 @@
-package models
+package discordutil
 
 import (
 	"github.com/bwmarrin/discordgo"

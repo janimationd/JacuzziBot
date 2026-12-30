@@ -6,11 +6,12 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 )
 
 // Schedule a UTC time each day during which the Tamas will play with each other.
-var ListTamaPlaytimes = models.SlashCommand{
+var ListTamaPlaytimes = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:                     "list-tama-playtimes",
 		Description:              "List all recurring Tama playtimes.",

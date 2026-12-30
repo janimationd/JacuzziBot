@@ -8,12 +8,12 @@ import (
 
 	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
-	"github.com/janimationd/JacuzziBot/models"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 )
 
 // Users can check their own points or the points of another user
-var Points = models.SlashCommand{
+var Points = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "points",
 		Description: "Check the points of a user",
@@ -28,7 +28,7 @@ var Points = models.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Extract options/parameters
-		user := utils.GetCommandOption(interaction, "user")
+		user := discordutil.GetCommandOption(interaction, "user")
 
 		// Figure out target
 		var target *discordgo.User

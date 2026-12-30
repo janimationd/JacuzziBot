@@ -8,8 +8,8 @@ import (
 	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
-	"github.com/janimationd/JacuzziBot/utils"
 )
 
 var manageGuildPerms = int64(discordgo.PermissionManageGuild)
@@ -23,7 +23,7 @@ func nextUTCTime(t time.Time, hour int, minute int) time.Time {
 }
 
 // Schedule a UTC time each day during which the Tamas will play with each other.
-var ScheduleTamaPlaytime = models.SlashCommand{
+var ScheduleTamaPlaytime = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "schedule-tama-playtime",
 		Description: "Schedule a UTC time (hour:min) each day during which the Tamas will play with each other.",
@@ -45,8 +45,8 @@ var ScheduleTamaPlaytime = models.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Extract options/parameters
-		hour := utils.GetCommandOption(interaction, "hour").IntValue()
-		minute := utils.GetCommandOption(interaction, "minute").IntValue()
+		hour := discordutil.GetCommandOption(interaction, "hour").IntValue()
+		minute := discordutil.GetCommandOption(interaction, "minute").IntValue()
 		serverId := interaction.GuildID
 
 		// Check if this is being executed in the registered channel.
