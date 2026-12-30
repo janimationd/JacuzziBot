@@ -133,16 +133,16 @@ func (this *Prediction) DisplayString(now time.Time) string {
 	state := this.GetState(now)
 	message := fmt.Sprintf("# Prediction #%d - %s", this.Id, this.Question)
 	message += fmt.Sprintf("\n- **%s**", this.StateString(now))
-	message += fmt.Sprintf("\n- Created by <@%s> at `%s`", this.Creator, this.CreationTime.Format(utils.TimeFormat))
+	message += fmt.Sprintf("\n- Created by <@%s> at `%s`", this.Creator, utils.FormatUITime(this.CreationTime))
 	if now.After(this.BettingCloseTime) {
-		message += fmt.Sprintf("\n- Betting closed at `%s`", this.BettingCloseTime.Format(utils.TimeFormat))
+		message += fmt.Sprintf("\n- Betting closed at `%s`", utils.FormatUITime(this.BettingCloseTime))
 	} else {
-		message += fmt.Sprintf("\n- Betting is open until `%s`", this.BettingCloseTime.Format(utils.TimeFormat))
+		message += fmt.Sprintf("\n- Betting is open until `%s`", utils.FormatUITime(this.BettingCloseTime))
 	}
 	if now.After(this.ExpirationTime) {
-		message += fmt.Sprintf("\n- Expired at `%s`", this.ExpirationTime.Format(utils.TimeFormat))
+		message += fmt.Sprintf("\n- Expired at `%s`", utils.FormatUITime(this.ExpirationTime))
 	} else {
-		message += fmt.Sprintf("\n- Expires at `%s`", this.ExpirationTime.Format(utils.TimeFormat))
+		message += fmt.Sprintf("\n- Expires at `%s`", utils.FormatUITime(this.ExpirationTime))
 	}
 
 	message += "\n## Possible outcomes"

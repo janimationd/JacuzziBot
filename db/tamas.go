@@ -257,7 +257,7 @@ func careForTama(
 		if time.Now().Before(nextCareTime) {
 			return fmt.Errorf(
 				"This action is still cooling down.\n\nYou will be able to perform it again at `%s` (in %s).",
-				nextCareTime.In(userTimezone).Format(utils.TimeFormat),
+				utils.FormatUITime(nextCareTime.In(userTimezone)),
 				utils.FormatUIDuration(time.Until(nextCareTime)))
 		}
 

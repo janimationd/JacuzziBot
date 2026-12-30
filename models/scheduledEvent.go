@@ -69,7 +69,7 @@ func (event *ScheduledEvent) Init() {
 	}
 	event.NextTime = result
 	log.Printf("ScheduledEvent \"%s\" initialized with NextTime = [%s]\n",
-		event.ID, event.NextTime.Format(utils.TimeFormat))
+		event.ID, utils.FormatUITime(event.NextTime))
 }
 
 // Returns true if the event is not going to happen again, false otherwise.

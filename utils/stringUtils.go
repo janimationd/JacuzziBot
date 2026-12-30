@@ -10,8 +10,18 @@ import (
 	"github.com/janimationd/JacuzziBot/constants"
 )
 
-const TimeFormat = "2006-01-02 15:04:05 -0700 PDT"
 const EventIdTimeFormat = "2006-01-02_15-04-05.000000"
+
+// Formats a time for displaying to users, e.g. "2026-12-30 04:50:34 PST". Uses the short name of the time's timezone,
+// or its UTC offset (e.g. "UTC-03:00") if it doesn't have one.
+func FormatUITime(t time.Time) string {
+	zone, _ := t.Zone()
+	// Timezones without a short name either have an empty name or a numeric one like "-03".
+	if zone == "" || zone[0] == '+' || zone[0] == '-' {
+		zone = "UTC" + t.Format("-07:00")
+	}
+	return t.Format(time.DateTime) + " " + zone
+}
 
 // Formats a floating point value with up to a certain amount of decimal precision, as needed.
 func FormatUIFloat(f float64) string {
