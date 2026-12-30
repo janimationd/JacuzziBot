@@ -6,6 +6,8 @@ import (
 	"log"
 	"time"
 
+	"github.com/bwmarrin/discordgo"
+
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
@@ -61,6 +63,10 @@ func PredictionStateUpdateHandler(event *models.ScheduledEvent, now time.Time) b
 		return false
 	}
 
+	if prediction.GetState(now) == models.PredictionCancelled && !prediction.ManuallyCancelled && !prediction.Settled {
+		refundExpiredPrediction(prediction, payload, now)
+	}
+
 	workflows.CreateOrUpdatePredictionMessage(prediction, payload.ChannelId, now)
 	_, err = session.Handle.ChannelMessageEdit(payload.ChannelId, prediction.MessageId, prediction.DisplayString(now))
 	if err != nil {
@@ -68,4 +74,30 @@ func PredictionStateUpdateHandler(event *models.ScheduledEvent, now time.Time) b
 			prediction.MessageId, err.Error())
 	}
 	return false
+}
+
+// Refund everyone who bet on the prediction, and announce it in the channel.
+func refundExpiredPrediction(
+	prediction *models.Prediction,
+	payload *models.PredictionStateUpdateEventPayload,
+	now time.Time,
+) {
+	_, refunds, err := db.RefundExpiredPrediction(payload.ServerId, prediction.Id, now)
+	if err != nil {
+		log.Printf("Couldn't refund expired prediction %d: %s\n", prediction.Id, err.Error())
+		return
+	}
+
+	message := fmt.Sprintf("# Prediction #%d has expired!", prediction.Id) + workflows.DescribePredictionRefunds(refunds)
+	_, err = session.Handle.ChannelMessageSendComplex(payload.ChannelId, &discordgo.MessageSend{
+		Content: message,
+		Reference: &discordgo.MessageReference{
+			MessageID: prediction.MessageId,
+			ChannelID: payload.ChannelId,
+			GuildID:   payload.ServerId,
+		},
+	})
+	if err != nil {
+		log.Printf("Couldn't send prediction expiration channel message: %s\n", err.Error())
+	}
 }

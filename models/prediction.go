@@ -54,6 +54,8 @@ type Prediction struct {
 	// The inner state of the prediction. Don't touch.
 	Resolved          bool
 	ManuallyCancelled bool
+	// Whether everyone has been paid what they're owed, after it was resolved or cancelled or it expired.
+	Settled bool
 }
 
 type PredictionStateUpdateEventPayload struct {

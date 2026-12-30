@@ -377,10 +377,12 @@ func handleResolveModal(
 	if len(payouts) > 0 {
 		message += "\n## Winners"
 		for winnerId, payout := range payouts {
-			winningsPercent := payout.Amount / p.Bets[winnerId].Wager * 100
-			message += fmt.Sprintf("\n- <@%s>: **+%s point%s** (+%s%%), *now at %s*",
-				winnerId, utils.FormatUIFloat(payout.Amount), utils.Plural(payout.Amount),
-				utils.FormatUIFloat(winningsPercent), utils.FormatUIFloat(payout.User.Points))
+			wager := p.Bets[winnerId].Wager
+			winnings := payout.Amount - wager
+			message += fmt.Sprintf("\n- <@%s>: **+%s point%s** (+%s%%) and got their wager of %s back, *now at %s*",
+				winnerId, utils.FormatUIFloat(winnings), utils.Plural(winnings),
+				utils.FormatUIFloat(winnings/wager*100), utils.FormatUIFloat(wager),
+				utils.FormatUIFloat(payout.User.Points))
 		}
 	} else {
 		message += "\n## Nobody correctly guessed the outcome, everyone's a loser!"
@@ -438,16 +440,7 @@ func handleCancelModal(
 		return err
 	}
 
-	if len(refunds) > 0 {
-		message += "\n## Refunds"
-		for bettorId, refund := range refunds {
-			message += fmt.Sprintf("\n- <@%s>: refunded their %s point%s, *now at %s*",
-				bettorId, utils.FormatUIFloat(refund.Amount), utils.Plural(refund.Amount),
-				utils.FormatUIFloat(refund.User.Points))
-		}
-	} else {
-		message += "\n## Nobody bet, so no refunds required"
-	}
+	message += workflows.DescribePredictionRefunds(refunds)
 
 	err = workflows.CreateOrUpdatePredictionMessage(p, "", now)
 	if err != nil {

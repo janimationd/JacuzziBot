@@ -1,21 +1,26 @@
 package db
 
 import (
+	"fmt"
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/janimationd/JacuzziBot/models"
+	bolt "go.etcd.io/bbolt"
 )
 
 const testPredictionId = models.JacuzziId(7)
+
+var testExpiration = time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
 
 // Create a prediction where "a" has bet 15 on A and "b" has bet 30 on B, out of 100 points each.
 func setUpPrediction(t *testing.T) {
 	t.Helper()
 	useTempDb(t)
 	err := StorePrediction(testServerId, &models.Prediction{
-		Id: testPredictionId, Outcomes: []string{"first", "second"}, Bets: map[string]models.PredictionBet{},
+		Id: testPredictionId, ExpirationTime: testExpiration, Outcomes: []string{"first", "second"}, Bets: map[string]models.PredictionBet{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -77,8 +82,8 @@ func TestResolvePrediction(t *testing.T) {
 			_, payouts, err := ResolvePrediction(testServerId, testPredictionId, 'A')
 			if err == nil {
 				successes.Add(1)
-				if len(payouts) != 1 || payouts["a"].Amount != 30 || payouts["a"].User.Points != 115 {
-					t.Errorf("Payouts = %+v, want 30 points to a", payouts)
+				if len(payouts) != 1 || payouts["a"].Amount != 45 || payouts["a"].User.Points != 130 {
+					t.Errorf("Payouts = %+v, want 45 points to a (their wager of 15 plus 30)", payouts)
 				}
 			}
 		})
@@ -94,7 +99,7 @@ func TestResolvePrediction(t *testing.T) {
 	if _, _, err := RaiseBetOnPrediction(testServerId, testPredictionId, "a", 1); err == nil {
 		t.Error("Raising a bet on a resolved prediction should fail")
 	}
-	checkUser(t, models.User{UserId: "a", Points: 115})
+	checkUser(t, models.User{UserId: "a", Points: 130})
 	checkUser(t, models.User{UserId: "b", Points: 70})
 	stored, err := GetPrediction(testServerId, testPredictionId)
 	if err != nil || !stored.Resolved || stored.WinningOutcomeId != 'A' || stored.Bets["a"].Wager != 15 {
@@ -113,4 +118,60 @@ func TestCancelPrediction(t *testing.T) {
 	}
 	checkUser(t, models.User{UserId: "a", Points: 100})
 	checkUser(t, models.User{UserId: "b", Points: 100})
+}
+
+func TestRefundExpiredPrediction(t *testing.T) {
+	setUpPrediction(t)
+	if _, _, err := RefundExpiredPrediction(testServerId, testPredictionId, testExpiration.Add(-time.Second)); err == nil {
+		t.Error("Refunding before it expires should fail")
+	}
+	checkUser(t, models.User{UserId: "a", Points: 85})
+
+	_, refunds, err := RefundExpiredPrediction(testServerId, testPredictionId, testExpiration)
+	if err != nil || len(refunds) != 2 {
+		t.Errorf("Refunds = %+v, %v, want 2", refunds, err)
+	}
+	// Nothing else can happen to it afterwards.
+	if _, _, err := RefundExpiredPrediction(testServerId, testPredictionId, testExpiration); err == nil {
+		t.Error("Refunding twice should fail")
+	}
+	if _, _, err := ResolvePrediction(testServerId, testPredictionId, 'A'); err == nil {
+		t.Error("Resolving after the refunds should fail")
+	}
+	checkUser(t, models.User{UserId: "a", Points: 100})
+	checkUser(t, models.User{UserId: "b", Points: 100})
+}
+
+// Predictions that were created before the Settled field existed must still pay out correctly.
+func TestPredictionsFromOlderVersions(t *testing.T) {
+	useTempDb(t)
+	err := updateServer(testServerId, func(tx *bolt.Tx) error {
+		bucket, err := tx.CreateBucketIfNotExists([]byte(predictionTable.bucketName))
+		if err != nil {
+			return err
+		}
+		for id := models.JacuzziId(1); id <= 2; id++ {
+			err = bucket.Put(models.BytesFromJacuzziId(id), fmt.Appendf(nil, `{"Id": %d, "Outcomes": ["Yes", "No"],
+				"ExpirationTime": "2026-12-30T12:00:00Z", "Resolved": false, "ManuallyCancelled": false,
+				"Bets": {"a": {"OutcomeId": 65, "Wager": 1000}, "b": {"OutcomeId": 66, "Wager": 1}}}`, id))
+			if err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, _, err := ResolvePrediction(testServerId, 1, 'B'); err != nil {
+		t.Error(err)
+	}
+	checkUser(t, models.User{UserId: "a"})
+	checkUser(t, models.User{UserId: "b", Points: 1001})
+	if _, _, err := RefundExpiredPrediction(testServerId, 2, testExpiration); err != nil {
+		t.Error(err)
+	}
+	checkUser(t, models.User{UserId: "a", Points: 1000})
+	checkUser(t, models.User{UserId: "b", Points: 1002})
 }

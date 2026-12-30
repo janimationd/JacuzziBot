@@ -3,6 +3,7 @@ package db
 import (
 	"fmt"
 	"log"
+	"time"
 
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
@@ -30,8 +31,8 @@ func GetPrediction(serverId string, predictionId models.JacuzziId) (*models.Pred
 // Fails if the prediction is already over. This must be checked in the same transaction that changes the prediction, or
 // else two people ending it at the same time could cause it to pay out twice.
 func checkNotEnded(prediction *models.Prediction) error {
-	if prediction.Resolved || prediction.ManuallyCancelled {
-		return fmt.Errorf("Sorry, this prediction has already been resolved or cancelled.")
+	if prediction.Resolved || prediction.ManuallyCancelled || prediction.Settled {
+		return fmt.Errorf("Sorry, this prediction has already been resolved or cancelled, or it expired.")
 	}
 	return nil
 }
@@ -113,15 +114,29 @@ type PredictionPayout struct {
 	User models.User
 }
 
-// End the prediction with endIt, and pay everyone the amounts returned by getPayouts (indexed by user ID).
+// Pay everyone the given amounts (indexed by user ID).
+func payUsersInTx(tx *bolt.Tx, amounts map[string]float64) (map[string]PredictionPayout, error) {
+	payouts := map[string]PredictionPayout{}
+	for userId, amount := range amounts {
+		user, err := modifyPointsInTx(tx, userId, amount, false)
+		if err != nil {
+			return nil, fmt.Errorf("Couldn't pay <@%s>: %w", userId, err)
+		}
+		payouts[userId] = PredictionPayout{Amount: amount, User: user}
+	}
+	return payouts, nil
+}
+
+// End the prediction with endIt (unless it returns an error), and pay everyone the amounts returned by getPayouts
+// (indexed by user ID).
 func endPrediction(
 	serverId string,
 	predictionId models.JacuzziId,
-	endIt func(prediction *models.Prediction),
+	endIt func(prediction *models.Prediction) error,
 	getPayouts func(prediction *models.Prediction) map[string]float64,
 ) (*models.Prediction, map[string]PredictionPayout, error) {
 	var prediction *models.Prediction
-	payouts := map[string]PredictionPayout{}
+	var payouts map[string]PredictionPayout
 
 	err := updateServer(serverId, func(tx *bolt.Tx) error {
 		var err error
@@ -129,20 +144,14 @@ func endPrediction(
 			if err := checkNotEnded(prediction); err != nil {
 				return err
 			}
-			endIt(prediction)
-			return nil
+			prediction.Settled = true
+			return endIt(prediction)
 		})
 		if err != nil {
 			return err
 		}
-		for userId, amount := range getPayouts(prediction) {
-			user, err := modifyPointsInTx(tx, userId, amount, false)
-			if err != nil {
-				return fmt.Errorf("Couldn't pay <@%s>: %w", userId, err)
-			}
-			payouts[userId] = PredictionPayout{Amount: amount, User: user}
-		}
-		return nil
+		payouts, err = payUsersInTx(tx, getPayouts(prediction))
+		return err
 	})
 
 	if err != nil {
@@ -152,23 +161,33 @@ func endPrediction(
 	return prediction, payouts, nil
 }
 
-// Resolve the prediction and pay the winners. Returns the payouts indexed by user ID.
+// Get everyone's wagers, indexed by user ID.
+func getAllWagers(prediction *models.Prediction) map[string]float64 {
+	wagers := map[string]float64{}
+	for userId, bet := range prediction.Bets {
+		wagers[userId] = bet.Wager
+	}
+	return wagers
+}
+
+// Resolve the prediction, and pay the winners their wager plus their winnings. Returns the payouts indexed by user ID.
 func ResolvePrediction(
 	serverId string,
 	predictionId models.JacuzziId,
 	winningOutcomeId rune,
 ) (*models.Prediction, map[string]PredictionPayout, error) {
 	return endPrediction(serverId, predictionId,
-		func(prediction *models.Prediction) {
+		func(prediction *models.Prediction) error {
 			prediction.Resolved = true
 			prediction.WinningOutcomeId = winningOutcomeId
+			return nil
 		},
 		func(prediction *models.Prediction) map[string]float64 {
 			winnings := map[string]float64{}
 			outcomePools := prediction.OutcomePools()
 			for userId, bet := range prediction.Bets {
 				if bet.OutcomeId == winningOutcomeId {
-					winnings[userId] = prediction.PossibleGain(bet, outcomePools)
+					winnings[userId] = bet.Wager + prediction.PossibleGain(bet, outcomePools)
 				}
 			}
 			return winnings
@@ -181,14 +200,26 @@ func CancelPrediction(
 	predictionId models.JacuzziId,
 ) (*models.Prediction, map[string]PredictionPayout, error) {
 	return endPrediction(serverId, predictionId,
-		func(prediction *models.Prediction) {
+		func(prediction *models.Prediction) error {
 			prediction.ManuallyCancelled = true
+			return nil
 		},
-		func(prediction *models.Prediction) map[string]float64 {
-			refunds := map[string]float64{}
-			for userId, bet := range prediction.Bets {
-				refunds[userId] = bet.Wager
+		getAllWagers)
+}
+
+// Refund all wagers on a prediction that has expired. Fails if it hasn't expired, or has already ended another way.
+// Returns the refunds indexed by user ID.
+func RefundExpiredPrediction(
+	serverId string,
+	predictionId models.JacuzziId,
+	now time.Time,
+) (*models.Prediction, map[string]PredictionPayout, error) {
+	return endPrediction(serverId, predictionId,
+		func(prediction *models.Prediction) error {
+			if now.Before(prediction.ExpirationTime) {
+				return fmt.Errorf("Prediction %d hasn't expired yet.", prediction.Id)
 			}
-			return refunds
-		})
+			return nil
+		},
+		getAllWagers)
 }
