@@ -92,6 +92,7 @@ func restoreBucketFromFile(db *bolt.DB, bucketName string, filePath string) (boo
 	if err != nil {
 		return restored, nil
 	}
+	defer file.Close()
 
 	data := make(map[string][]byte)
 	err = gob.NewDecoder(file).Decode(&data)
