@@ -24,7 +24,6 @@ var CreatePrediction = discordutil.SlashCommand{
 		user, err := db.GetUser(serverId, userId)
 		if err != nil {
 			errorMessage = fmt.Sprintf("Couldn't fetch user when trying to create prediction: %s", err.Error())
-			return
 		}
 
 		if errorMessage == "" && user.Timezone == "" {

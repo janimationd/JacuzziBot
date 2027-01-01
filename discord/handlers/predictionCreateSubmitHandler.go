@@ -143,7 +143,6 @@ func PredicationCreateSubmitHandler(session *discordgo.Session, interaction *dis
 	user, err := db.GetUser(serverId, userId)
 	if err != nil {
 		errorMessage = fmt.Sprintf("Couldn't fetch user when trying to create prediction: %s", err.Error())
-		return
 	}
 
 	var timezone *time.Location
@@ -208,7 +207,6 @@ func PredicationCreateSubmitHandler(session *discordgo.Session, interaction *dis
 
 	// Construct the Prediction object and send a channel message describing it
 	var prediction models.Prediction
-	var message *discordgo.Message
 	if errorMessage == "" {
 		prediction = models.Prediction{
 			Id:               id,
@@ -236,7 +234,7 @@ func PredicationCreateSubmitHandler(session *discordgo.Session, interaction *dis
 		if err != nil {
 			errorMessage = fmt.Sprintf("Couldn't store prediction in DB: %s", err.Error())
 			// Unwind everything else we've done so far
-			session.ChannelMessageDelete(channelId, message.ID)
+			session.ChannelMessageDelete(channelId, prediction.MessageId)
 			db.CancelEvent(expirationEvent.ID)
 			db.CancelEvent(bettingCloseEvent.ID)
 		}
