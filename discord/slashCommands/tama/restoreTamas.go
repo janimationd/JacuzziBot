@@ -30,32 +30,18 @@ var RestoreTamas = discordutil.SlashCommand{
 		DefaultMemberPermissions: &manageGuildPerms,
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		serverId := interaction.GuildID
-		userId := interaction.Member.User.ID
 		timestamp := discordutil.GetCommandOption(interaction, "timestamp").StringValue()
-		confirm := discordutil.GetCommandOption(interaction, "confirm").StringValue()
 
-		var message string
-		flags := discordgo.MessageFlagsEphemeral
-		if confirm == "CONFIRM" {
-			err := db.RestoreTamaBucketsFromBackup(serverId, timestamp)
-			if err != nil {
-				message = fmt.Sprintf("Couldn't restore Tamas minigame from backup: %s", err.Error())
-			} else {
-				message = fmt.Sprintf("Tamas minigame restored from backup `%s` by <@%s>!", timestamp, userId)
-				flags = 0
-			}
-		} else {
-			message = "You didn't `CONFIRM` the command, so assuming it was an accident."
+		if !isConfirmed(interaction) {
+			discordutil.ReplyPrivately(session, interaction, notConfirmedMessage)
+			return
 		}
-
-		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: message,
-				Flags:   flags,
-			},
-		})
+		if err := db.RestoreTamaBucketsFromBackup(interaction.GuildID, timestamp); err != nil {
+			discordutil.ReplyPrivately(session, interaction,
+				fmt.Sprintf("Couldn't restore Tamas minigame from backup: %s", err.Error()))
+			return
+		}
+		discordutil.Reply(session, interaction, fmt.Sprintf("Tamas minigame restored from backup `%s` by <@%s>!",
+			timestamp, interaction.Member.User.ID))
 	},
 }

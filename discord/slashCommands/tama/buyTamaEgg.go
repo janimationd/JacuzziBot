@@ -6,7 +6,6 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/constants"
-	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
@@ -23,67 +22,31 @@ var BuyTamaEgg = discordutil.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		const cost float64 = constants.TamaEggPurchaseCost
-		user, err := db.GetUser(interaction.GuildID, interaction.Member.User.ID)
-
-		var message string
-		allowPurchase := false
-		if err == nil {
-			// Other validations and messaging
-			tamaChannel := db.GetTamaChannel(interaction.GuildID)
-			if user.Timezone == "" {
-				message = "You must run `/set-timezone` before running this command."
-			} else if tamaChannel == "" {
-				message = "No channel is registered as a Tama minigame yet (talk to an admin)."
-			} else if tamaChannel != interaction.ChannelID {
-				message = fmt.Sprintf("You must run this command in the <#%s> channel.", tamaChannel)
-			} else {
-				message = fmt.Sprintf("The cost to buy an egg is %s point%s.",
-					utils.FormatUIFloat(cost), utils.Plural(cost))
-				if user.Points >= cost {
-					allowPurchase = true
-					message += fmt.Sprintf("\nYou currently have %s point%s, which is enough. Confirm purchase?",
-						utils.FormatUIFloat(user.Points), utils.Plural(user.Points))
-				} else {
-					message += fmt.Sprintf("\nYou currently have %s point%s, **which isn't enough**.",
-						utils.FormatUIFloat(user.Points), utils.Plural(user.Points))
-				}
-			}
-		} else {
-			message = fmt.Sprintf("Failed to check purchase eligibility: %s", err.Error())
-		}
-
-		// Only add the confirm/cancel buttons if the user is allowed to complete the purchase.
-		buttons := []discordgo.MessageComponent{}
-		if allowPurchase {
-			buttons = append(buttons, discordgo.ActionsRow{
-				Components: []discordgo.MessageComponent{
-					discordgo.Button{
-						Label:    "Confirm",
-						Style:    discordgo.PrimaryButton,
-						CustomID: BuyTamaEggConfirmPurchaseId,
-					},
-					discordgo.Button{
-						Label:    "Cancel",
-						Style:    discordgo.DangerButton,
-						CustomID: BuyTamaEggCancelPurchaseId,
-					},
-				},
-			})
-		}
-
-		// Respond with feedback message
-		err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content:    message,
-				Flags:      discordgo.MessageFlagsEphemeral,
-				Components: buttons,
-			},
-		})
-
+		user, err := getPlayer(interaction)
 		if err != nil {
-			log.Println("InteractionRespond error:", err)
+			discordutil.ReplyPrivately(session, interaction, err.Error())
+			return
 		}
+
+		message := fmt.Sprintf("The cost to buy an egg is %s point%s.\nYou currently have %s point%s, ",
+			utils.FormatUIFloat(cost), utils.Plural(cost), utils.FormatUIFloat(user.Points), utils.Plural(user.Points))
+		if user.Points < cost {
+			discordutil.ReplyPrivately(session, interaction, message+"**which isn't enough**.")
+			return
+		}
+		discordutil.ReplyPrivately(session, interaction, message+"which is enough. Confirm purchase?",
+			discordutil.ButtonRow(
+				discordgo.Button{
+					Label:    "Confirm",
+					Style:    discordgo.PrimaryButton,
+					CustomID: BuyTamaEggConfirmPurchaseId,
+				},
+				discordgo.Button{
+					Label:    "Cancel",
+					Style:    discordgo.DangerButton,
+					CustomID: BuyTamaEggCancelPurchaseId,
+				},
+			))
 	},
 }
 
@@ -115,16 +78,7 @@ func HandleBuyTamaEggConfirmPurchase(session *discordgo.Session, interaction *di
 		responseMessage = fmt.Sprintf("Couldn't complete egg purchase: %s", err.Error())
 	}
 
-	err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Content: responseMessage,
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
-	if err != nil {
-		log.Println("Couldn't respond to egg purchase:", err)
-	}
+	discordutil.ReplaceMessage(session, interaction, responseMessage)
 	if channelMessage != "" {
 		_, err = session.ChannelMessageSend(interaction.ChannelID, channelMessage)
 		if err != nil {
@@ -136,16 +90,7 @@ func HandleBuyTamaEggConfirmPurchase(session *discordgo.Session, interaction *di
 }
 
 func HandleBuyTamaEggCancelPurchase(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-	err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Cancelled.",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
-	if err == nil {
+	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Tama egg purchase cancelled.")
-	} else {
-		log.Println("Failed to send egg purchase response:", err.Error())
 	}
 }

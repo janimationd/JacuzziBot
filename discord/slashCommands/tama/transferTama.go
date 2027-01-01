@@ -1,11 +1,11 @@
 package tama
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
 	"github.com/bwmarrin/discordgo"
-	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
@@ -38,210 +38,114 @@ var TransferTama = discordutil.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
-		tamaId := models.JacuzziId(intId)
-		newOwnerDiscordUser := discordutil.GetCommandOption(interaction, "new-owner").UserValue(session)
-		newOwnerId := newOwnerDiscordUser.ID
-		userId := interaction.Member.User.ID
-		serverId := interaction.GuildID
-		botUserId := session.State.User.ID
-
-		registeredChannelId := db.GetTamaChannel(serverId)
-		var errorMessage string
-
-		_, err := db.GetUser(serverId, userId)
+		tamaId, message, err := startTamaTransfer(session, interaction)
 		if err != nil {
-			errorMessage = fmt.Sprintf("Couldn't load user details: %s%s",
-				err.Error(), constants.ErrorReportMessageSuffix)
+			discordutil.ReplyPrivately(session, interaction, err.Error())
+			return
 		}
-		newOwnerUser, err := db.GetUser(serverId, newOwnerId)
-		if errorMessage == "" && err != nil {
-			errorMessage = fmt.Sprintf("Couldn't load user details: %s%s",
-				err.Error(), constants.ErrorReportMessageSuffix)
-		}
-
-		// Basic validations
-		if errorMessage == "" {
-			if intId <= int64(models.NoId) {
-				errorMessage = fmt.Sprintf("Tama IDs must be greater than %d.", models.NoId)
-			} else if userId == newOwnerId {
-				errorMessage = "You can only transfer to someone else."
-			} else if botUserId == newOwnerId {
-				errorMessage = "Thanks, but I'm not playing the game :smile:"
-			} else if registeredChannelId == "" {
-				errorMessage = "No channel is registered as a Tama minigame yet (talk to an admin)."
-			} else if registeredChannelId != interaction.ChannelID {
-				errorMessage = fmt.Sprintf("You must run this command in the <#%s> channel.", registeredChannelId)
-			} else if newOwnerUser.Timezone == "" {
-				errorMessage = fmt.Sprintf("<@%s> must run `/set-timezone` before receiving a Tama.", newOwnerId)
-			}
-		}
-
-		// Make sure the user owns the Tama
-		var tama *models.Tama
-		if errorMessage == "" {
-			tama, err = db.GetTama(serverId, tamaId)
-			if err != nil {
-				errorMessage = err.Error()
-			} else if tama.Owner != userId {
-				errorMessage = "You can only transfer Tamas that you own."
-			}
-		}
-
-		if errorMessage == "" {
-			_, err = db.CreateTamaTransfer(serverId, tamaId, userId, newOwnerId)
-			if err != nil {
-				errorMessage = "Couldn't create Tama transfer: " + err.Error()
-			}
-		}
-
-		if errorMessage == "" {
-			message := fmt.Sprintf("<@%s> wants to transfer Tama %s to <@%s>.", userId, tama.GetNameAndId(), newOwnerId)
-			acceptButtonIdWithArgs := fmt.Sprintf("%s|%d", TransferTamaAcceptTransferId, tamaId)
-			cancelButtonIdWithArgs := fmt.Sprintf("%s|%d", TransferTamaCancelTransferId, tamaId)
-
-			// Respond with feedback message
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: message,
-					Components: []discordgo.MessageComponent{
-						discordgo.ActionsRow{
-							Components: []discordgo.MessageComponent{
-								discordgo.Button{
-									Label:    "Accept",
-									Style:    discordgo.PrimaryButton,
-									CustomID: acceptButtonIdWithArgs,
-								},
-								discordgo.Button{
-									Label:    "Reject/Cancel",
-									Style:    discordgo.DangerButton,
-									CustomID: cancelButtonIdWithArgs,
-								},
-							},
-						},
-					},
-				},
-			})
-		} else {
-			// Respond with feedback message
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: errorMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-		}
+		discordutil.Reply(session, interaction, message, discordutil.ButtonRow(
+			discordgo.Button{
+				Label:    "Accept",
+				Style:    discordgo.PrimaryButton,
+				CustomID: fmt.Sprintf("%s|%d", TransferTamaAcceptTransferId, tamaId),
+			},
+			discordgo.Button{
+				Label:    "Reject/Cancel",
+				Style:    discordgo.DangerButton,
+				CustomID: fmt.Sprintf("%s|%d", TransferTamaCancelTransferId, tamaId),
+			},
+		))
 	},
 }
 
-func HandleTransferTamaAcceptTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-	var errorMessage string
-
+// Returns the Tama's ID, and the message asking the new owner to accept it.
+func startTamaTransfer(
+	session *discordgo.Session,
+	interaction *discordgo.InteractionCreate,
+) (models.JacuzziId, string, error) {
 	serverId := interaction.GuildID
 	userId := interaction.Member.User.ID
+	newOwnerId := discordutil.GetCommandOption(interaction, "new-owner").UserValue(session).ID
 
-	customId := interaction.MessageComponentData().CustomID
-	tamaId := models.ParseCustomIdToJacuzziId(customId)
-
-	var tamaTransfer *models.TamaTransfer
-	if errorMessage == "" {
-		var err error
-		tamaTransfer, err = tamas.TransferTamaWorkflow(serverId, tamaId, userId, session, interaction)
-		if err != nil {
-			errorMessage = err.Error()
-		}
+	newOwner, err := getUser(serverId, newOwnerId)
+	if err != nil {
+		return models.NoId, "", err
+	}
+	tamaId, err := getTamaId(interaction)
+	if err != nil {
+		return models.NoId, "", err
+	}
+	if userId == newOwnerId {
+		return models.NoId, "", errors.New("You can only transfer to someone else.")
+	}
+	if newOwnerId == session.State.User.ID {
+		return models.NoId, "", errors.New("Thanks, but I'm not playing the game :smile:")
+	}
+	if err = checkPlayerChannel(interaction); err != nil {
+		return models.NoId, "", err
+	}
+	if newOwner.Timezone == "" {
+		return models.NoId, "", fmt.Errorf("<@%s> must run `/set-timezone` before receiving a Tama.", newOwnerId)
 	}
 
-	if errorMessage != "" {
-		log.Println(errorMessage)
-		err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: errorMessage,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
-		if err != nil {
-			log.Println("Failed to send error message:", err)
-		}
-	} else {
-		message := fmt.Sprintf("> %s\nTransfer of Tama #%d from <@%s> to <@%s> complete!",
-			interaction.Message.Content, tamaId, tamaTransfer.OldOwnerId, tamaTransfer.NewOwnerId)
-		err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseUpdateMessage,
-			Data: &discordgo.InteractionResponseData{
-				Content:    message,
-				Components: []discordgo.MessageComponent{},
-			},
-		})
-		if err != nil {
-			log.Println("Failed to update original transfer message:", err)
-		} else {
-			log.Println(message)
-		}
+	tama, err := db.GetTama(serverId, tamaId)
+	if err != nil {
+		return models.NoId, "", err
 	}
+	if tama.Owner != userId {
+		return models.NoId, "", errors.New("You can only transfer Tamas that you own.")
+	}
+
+	if _, err = db.CreateTamaTransfer(serverId, tamaId, userId, newOwnerId); err != nil {
+		return models.NoId, "", fmt.Errorf("Couldn't create Tama transfer: %w", err)
+	}
+	return tamaId, fmt.Sprintf("<@%s> wants to transfer Tama %s to <@%s>.",
+		userId, tama.GetNameAndId(), newOwnerId), nil
+}
+
+func HandleTransferTamaAcceptTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+	tamaId := models.ParseCustomIdToJacuzziId(interaction.MessageComponentData().CustomID)
+
+	tamaTransfer, err := tamas.TransferTamaWorkflow(
+		interaction.GuildID, tamaId, interaction.Member.User.ID, session, interaction)
+	if err != nil {
+		log.Println(err)
+		discordutil.ReplyPrivately(session, interaction, err.Error())
+		return
+	}
+	finishTamaTransfer(session, interaction, fmt.Sprintf("Transfer of Tama #%d from <@%s> to <@%s> complete!",
+		tamaId, tamaTransfer.OldOwnerId, tamaTransfer.NewOwnerId))
 }
 
 func HandleTransferTamaCancelTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-	var errorMessage string
+	tamaId := models.ParseCustomIdToJacuzziId(interaction.MessageComponentData().CustomID)
 
-	serverId := interaction.GuildID
-	userId := interaction.Member.User.ID
-
-	customId := interaction.MessageComponentData().CustomID
-	tamaId := models.ParseCustomIdToJacuzziId(customId)
-
-	var tamaTransfer *models.TamaTransfer
-	if errorMessage == "" {
-		var err error
-		tamaTransfer, err = db.GetTamaTransfer(serverId, tamaId)
-		if err != nil {
-			errorMessage = err.Error()
-		} else if tamaTransfer == nil {
-			errorMessage = fmt.Sprintf("There is no pending transfer for Tama #%d.", tamaId)
-		}
+	if err := cancelTamaTransfer(interaction.GuildID, tamaId, interaction.Member.User.ID); err != nil {
+		log.Println(err)
+		discordutil.ReplyPrivately(session, interaction, err.Error())
+		return
 	}
+	finishTamaTransfer(session, interaction, "Tama transfer cancelled.")
+}
 
-	if errorMessage == "" {
-		if tamaTransfer.OldOwnerId != userId && tamaTransfer.NewOwnerId != userId {
-			errorMessage = "Only the people involved in the transfer can cancel it."
-		}
+func cancelTamaTransfer(serverId string, tamaId models.JacuzziId, userId string) error {
+	tamaTransfer, err := db.GetTamaTransfer(serverId, tamaId)
+	if err != nil {
+		return err
 	}
-
-	if errorMessage == "" {
-		err := db.DeleteTamaTransfer(serverId, tamaId)
-		if err != nil {
-			errorMessage = err.Error()
-		}
+	if tamaTransfer == nil {
+		return fmt.Errorf("There is no pending transfer for Tama #%d.", tamaId)
 	}
+	if tamaTransfer.OldOwnerId != userId && tamaTransfer.NewOwnerId != userId {
+		return errors.New("Only the people involved in the transfer can cancel it.")
+	}
+	return db.DeleteTamaTransfer(serverId, tamaId)
+}
 
-	if errorMessage != "" {
-		log.Println(errorMessage)
-		err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: errorMessage,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
-		if err != nil {
-			log.Println("Failed to send error message:", err)
-		}
-	} else {
-		message := fmt.Sprintf("> %s\nTama transfer cancelled.", interaction.Message.Content)
-		err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseUpdateMessage,
-			Data: &discordgo.InteractionResponseData{
-				Content:    message,
-				Components: []discordgo.MessageComponent{},
-			},
-		})
-		if err != nil {
-			log.Println("Failed to update original transfer message:", err)
-		} else {
-			log.Println(message)
-		}
+// Add the result to the original message, removing its buttons.
+func finishTamaTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate, result string) {
+	message := fmt.Sprintf("> %s\n%s", interaction.Message.Content, result)
+	if discordutil.ReplaceMessage(session, interaction, message) == nil {
+		log.Println(message)
 	}
 }

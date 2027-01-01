@@ -1,18 +1,16 @@
 package tama
 
 import (
-	"cmp"
+	"errors"
 	"fmt"
-	"log"
+	"maps"
 	"slices"
-	"time"
+	"unicode/utf8"
 
 	"github.com/bwmarrin/discordgo"
 
-	"github.com/janimationd/JacuzziBot/constants"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
-	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/workflows/tamas"
 )
 
@@ -31,119 +29,62 @@ var CheckTama = discordutil.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		idOption := discordutil.GetCommandOption(interaction, "id")
-		useSingleId := idOption != nil
-		var intId int64
-		var id models.JacuzziId
-		if useSingleId {
-			intId = idOption.IntValue()
-			id = models.JacuzziId(intId)
-		}
-		userId := interaction.Member.User.ID
-		serverId := interaction.GuildID
-
-		// Check if this is being executed in the registered channel.
-		registeredChannelId := db.GetTamaChannel(serverId)
-		var errorMessage string
-
-		// Basic validations
-		user, err := db.GetUser(serverId, userId)
+		message, err := checkTamas(interaction)
 		if err != nil {
-			errorMessage = "Couldn't load user details" + constants.ErrorReportMessageSuffix
-		} else {
-			if user.Timezone == "" {
-				errorMessage = "You must run `/set-timezone` before running this command."
-			} else if useSingleId && intId <= int64(models.NoId) {
-				errorMessage = fmt.Sprintf("Tama IDs must be greater than %d.", models.NoId)
-			} else if registeredChannelId == "" {
-				errorMessage = "No channel is registered as a Tama minigame yet (talk to an admin)."
-			} else if registeredChannelId != interaction.ChannelID {
-				errorMessage = fmt.Sprintf("You must run this command in the <#%s> channel.", registeredChannelId)
-			} else if !useSingleId {
-				tamas, err := db.GetAllTamas(serverId, userId, false, false)
-				if err != nil {
-					errorMessage = fmt.Sprintf("Couldn't fetch list of Tamas owned by you: %s", err.Error())
-				} else if len(tamas) == 0 {
-					errorMessage = "You don't own any Tamas."
-				}
-			}
+			message = err.Error()
 		}
-
-		// Load the user's timezone
-		var timezone *time.Location = nil
-		if errorMessage == "" {
-			timezone, err = time.LoadLocation(user.Timezone)
-			if err != nil {
-				errorMessage = fmt.Sprintf("User's timezone %s is invalid: %s", user.Timezone, err.Error())
-			}
-		}
-
-		// Fetch Tama status(es)
-		var message string
-		if errorMessage == "" {
-			if useSingleId {
-				tama, err := db.GetTama(serverId, id)
-				if err != nil {
-					errorMessage = err.Error()
-				} else {
-					message = tamas.GetTamaStatus(tama, timezone, "#")
-				}
-			} else {
-				message = "# All Tamas you own:\n"
-				ownedTamas, err := db.GetAllTamas(serverId, userId, false, false)
-				if err != nil {
-					errorMessage = fmt.Sprintf("Couldn't fetch all your owned Tamas: %s", err.Error())
-				} else {
-					// Sort tamas by ID
-					sortedTamas := make([]*models.Tama, len(ownedTamas))
-					i := 0
-					for _, tama := range ownedTamas {
-						sortedTamas[i] = tama
-						i++
-					}
-					slices.SortFunc(sortedTamas, func(a, b *models.Tama) int {
-						return cmp.Compare(a.Id, b.Id)
-					})
-					for _, tama := range sortedTamas {
-						if tama.IsAlive() { // Skip any dead Tamas
-							message += tamas.GetTamaStatus(tama, timezone, "##")
-						}
-					}
-				}
-			}
-		}
-
-		// Handle trunaction of extremely long tama status lists.
-		if errorMessage == "" && len([]rune(message)) > discordutil.DiscordMessageRuneLimit {
-			appendix := "[truncated]"
-			messages := discordutil.SplitMessage(message, discordutil.DiscordMessageRuneLimit-len([]rune(appendix)))
-			message = messages[0] + appendix
-		}
-
-		if errorMessage != "" {
-			// Respond with error message
-			err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: errorMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-			if err != nil {
-				log.Printf("Couldn't send check-tama error response: %s\n", err.Error())
-			}
-		} else {
-			// Respond with feedback message
-			err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: message,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-			if err != nil {
-				log.Printf("Couldn't send check-tama response: %s\n", err.Error())
-			}
-		}
+		discordutil.ReplyPrivately(session, interaction, message)
 	},
+}
+
+func checkTamas(interaction *discordgo.InteractionCreate) (string, error) {
+	user, err := getPlayer(interaction)
+	if err != nil {
+		return "", err
+	}
+
+	if discordutil.GetCommandOption(interaction, "id") != nil {
+		id, err := getTamaId(interaction)
+		if err != nil {
+			return "", err
+		}
+		timezone, err := loadTimezone(user)
+		if err != nil {
+			return "", err
+		}
+		tama, err := db.GetTama(interaction.GuildID, id)
+		if err != nil {
+			return "", err
+		}
+		return truncateMessage(tamas.GetTamaStatus(tama, timezone, "#")), nil
+	}
+
+	ownedTamas, err := db.GetAllTamas(interaction.GuildID, interaction.Member.User.ID, false, false)
+	if err != nil {
+		return "", fmt.Errorf("Couldn't fetch all your owned Tamas: %w", err)
+	}
+	if len(ownedTamas) == 0 {
+		return "", errors.New("You don't own any Tamas.")
+	}
+	timezone, err := loadTimezone(user)
+	if err != nil {
+		return "", err
+	}
+
+	message := "# All Tamas you own:\n"
+	for _, id := range slices.Sorted(maps.Keys(ownedTamas)) {
+		if ownedTamas[id].IsAlive() { // Skip any dead Tamas
+			message += tamas.GetTamaStatus(ownedTamas[id], timezone, "##")
+		}
+	}
+	return truncateMessage(message), nil
+}
+
+// Handle truncation of extremely long tama status lists.
+func truncateMessage(message string) string {
+	if utf8.RuneCountInString(message) <= discordutil.DiscordMessageRuneLimit {
+		return message
+	}
+	const appendix = "[truncated]"
+	return discordutil.SplitMessage(message, discordutil.DiscordMessageRuneLimit-len(appendix))[0] + appendix
 }

@@ -1,6 +1,7 @@
 package tama
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"regexp"
@@ -39,144 +40,92 @@ var SellTama = discordutil.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		serverId := interaction.GuildID
-		userId := interaction.Member.User.ID
-
-		// Argument parsing
-		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
-		flavorTextOption := discordutil.GetCommandOption(interaction, "flavor-text")
-		flavorText := ""
-		if flavorTextOption != nil {
-			flavorText = flavorTextOption.StringValue()
-			log.Printf("Flavor text: %s\n", flavorText)
-		}
-
-		invalidName, err := regexp.MatchString(constants.InputDenylistRegex, flavorText)
-		// Regex compile error... we have bug
+		message, confirmId, err := getSellPrompt(interaction)
 		if err != nil {
-			panic(err)
+			discordutil.ReplyPrivately(session, interaction, err.Error())
+			return
 		}
-
-		user, err := db.GetUser(interaction.GuildID, userId)
-		errorMessage := ""
-		if err != nil {
-			errorMessage = fmt.Sprintf("Failed to check purchase eligibility: %s", err.Error())
-		}
-
-		// Basic validations
-		var id models.JacuzziId
-		confirmButtonCustomId := ""
-		if errorMessage == "" {
-			tamaChannel := db.GetTamaChannel(interaction.GuildID)
-			if user.Timezone == "" {
-				errorMessage = "You must run `/set-timezone` before running this command."
-			} else if tamaChannel == "" {
-				errorMessage = "No channel is registered as a Tama minigame yet (talk to an admin)."
-			} else if tamaChannel != interaction.ChannelID {
-				errorMessage = fmt.Sprintf("You must run this command in the <#%s> channel.", tamaChannel)
-			} else if intId <= int64(models.NoId) {
-				errorMessage = fmt.Sprintf("Tama IDs must be greater than %d.", models.NoId)
-			} else if invalidName {
-				errorMessage = fmt.Sprintf(
-					"Flavor text must not contain any forbidden characters (``%s``) or newlines.",
-					constants.InputDenylistForPrinting)
-			} else {
-				// Make sure the Discord API limit for CustomIds on the Confirm button is respected.
-				prefix := fmt.Sprintf("%s|%d|", SellTamaConfirmSaleId, intId)
-				confirmButtonCustomId = prefix + flavorText
-				if utf8.RuneCountInString(confirmButtonCustomId) > constants.MaxCustomIdRuneLength {
-					max := constants.MaxCustomIdRuneLength - utf8.RuneCountInString(prefix)
-					errorMessage = fmt.Sprintf("Flavor text must be %d characters or less.", max)
-				} else {
-					// All these validations passed
-					id = models.JacuzziId(intId)
-				}
-			}
-		}
-
-		// Tama validations
-		var tama *models.Tama
-		if errorMessage == "" {
-			tama, err = db.GetTama(serverId, id)
-			if err != nil {
-				errorMessage = fmt.Sprintf("Couldn't fetch Tama info: %s", err.Error())
-			} else if tama.IsDead() {
-				errorMessage = "You can't sell a dead Tama!"
-			} else if tama.IsEgg() {
-				errorMessage = fmt.Sprintf(
-					"You can't sell a Tama before it hatches! (`/care-tama %d` until it hatches)", id)
-			} else if userId != tama.Owner {
-				errorMessage = "You can only sell Tamas you own!"
-			}
-		}
-
-		if errorMessage != "" {
-			// Respond with error message
-			err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: errorMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-
-			if err != nil {
-				log.Println("InteractionRespond error:", err)
-			}
-		} else {
-			// Confirmation prompt
-			buttons := []discordgo.MessageComponent{
-				discordgo.ActionsRow{
-					Components: []discordgo.MessageComponent{
-						discordgo.Button{
-							Label:    "Confirm",
-							Style:    discordgo.DangerButton,
-							CustomID: confirmButtonCustomId,
-						},
-						discordgo.Button{
-							Label:    "Cancel",
-							Style:    discordgo.PrimaryButton,
-							CustomID: SellTamaCancelSaleId,
-						},
-					},
-				},
-			}
-
-			sellValue, equation := tama.SellValueAndEquation()
-
-			message := fmt.Sprintf("Tama %s would sell for **%s point%s** right now.\n\n",
-				tama.GetNameAndId(), utils.FormatUIFloat(sellValue), utils.Plural(sellValue))
-			message += fmt.Sprintf("`%s`\n\n", equation)
-			// Describe consequences for its love target if it has one
-			if tama.LoveTarget != models.NoId {
-				loveTarget, err := db.GetTama(serverId, tama.LoveTarget)
-				if err != nil {
-					log.Printf("Couldn't fetch tama love target %d's details: %s\n", tama.LoveTarget, err.Error())
-				} else {
-					newMood := max(loveTarget.Mood-constants.TamaSaleLoveTargetMoodDamage, -models.TamaMoodLimit+1)
-					message += fmt.Sprintf("Since %s loves your Tama, **selling will break its heart**, "+
-						"causing it to lose %d mood (stopping short of death). This will leave it at %s.\n\n",
-						loveTarget.GetNameAndId(), constants.TamaSaleLoveTargetMoodDamage,
-						models.PreviewMoodString(newMood, loveTarget.Id))
-				}
-			}
-			message += "Your Tama will leave the game **PERMANENTLY**. Are you sure you want to sell it?"
-
-			// Respond with confirmation prompt
-			err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content:    message,
-					Flags:      discordgo.MessageFlagsEphemeral,
-					Components: buttons,
-				},
-			})
-
-			if err != nil {
-				log.Println("InteractionRespond error:", err)
-			}
-		}
+		discordutil.ReplyPrivately(session, interaction, message, discordutil.ButtonRow(
+			discordgo.Button{
+				Label:    "Confirm",
+				Style:    discordgo.DangerButton,
+				CustomID: confirmId,
+			},
+			discordgo.Button{
+				Label:    "Cancel",
+				Style:    discordgo.PrimaryButton,
+				CustomID: SellTamaCancelSaleId,
+			},
+		))
 	},
+}
+
+// Returns the message asking the user to confirm the sale, and the custom ID of the confirm button.
+func getSellPrompt(interaction *discordgo.InteractionCreate) (string, string, error) {
+	serverId := interaction.GuildID
+	flavorText := ""
+	if option := discordutil.GetCommandOption(interaction, "flavor-text"); option != nil {
+		flavorText = option.StringValue()
+		log.Printf("Flavor text: %s\n", flavorText)
+	}
+
+	if _, err := getPlayer(interaction); err != nil {
+		return "", "", err
+	}
+	id, err := getTamaId(interaction)
+	if err != nil {
+		return "", "", err
+	}
+
+	// Validate the flavor text
+	invalidText, err := regexp.MatchString(constants.InputDenylistRegex, flavorText)
+	if err != nil {
+		return "", "", fmt.Errorf("Couldn't validate flavor text: %w", err)
+	}
+	if invalidText {
+		return "", "", fmt.Errorf("Flavor text must not contain any forbidden characters (``%s``) or newlines.",
+			constants.InputDenylistForPrinting)
+	}
+	// Make sure the Discord API limit for CustomIds on the Confirm button is respected.
+	prefix := fmt.Sprintf("%s|%d|", SellTamaConfirmSaleId, id)
+	maxLength := constants.MaxCustomIdRuneLength - utf8.RuneCountInString(prefix)
+	if utf8.RuneCountInString(flavorText) > maxLength {
+		return "", "", fmt.Errorf("Flavor text must be %d characters or less.", maxLength)
+	}
+
+	tama, err := db.GetTama(serverId, id)
+	if err != nil {
+		return "", "", fmt.Errorf("Couldn't fetch Tama info: %w", err)
+	}
+	if tama.IsDead() {
+		return "", "", errors.New("You can't sell a dead Tama!")
+	}
+	if tama.IsEgg() {
+		return "", "", fmt.Errorf("You can't sell a Tama before it hatches! (`/care-tama %d` until it hatches)", id)
+	}
+	if tama.Owner != interaction.Member.User.ID {
+		return "", "", errors.New("You can only sell Tamas you own!")
+	}
+
+	sellValue, equation := tama.SellValueAndEquation()
+	message := fmt.Sprintf("Tama %s would sell for **%s point%s** right now.\n\n",
+		tama.GetNameAndId(), utils.FormatUIFloat(sellValue), utils.Plural(sellValue))
+	message += fmt.Sprintf("`%s`\n\n", equation)
+	// Describe consequences for its love target if it has one
+	if tama.LoveTarget != models.NoId {
+		loveTarget, err := db.GetTama(serverId, tama.LoveTarget)
+		if err != nil {
+			log.Printf("Couldn't fetch tama love target %d's details: %s\n", tama.LoveTarget, err.Error())
+		} else {
+			newMood := max(loveTarget.Mood-constants.TamaSaleLoveTargetMoodDamage, -models.TamaMoodLimit+1)
+			message += fmt.Sprintf("Since %s loves your Tama, **selling will break its heart**, "+
+				"causing it to lose %d mood (stopping short of death). This will leave it at %s.\n\n",
+				loveTarget.GetNameAndId(), constants.TamaSaleLoveTargetMoodDamage,
+				models.PreviewMoodString(newMood, loveTarget.Id))
+		}
+	}
+	message += "Your Tama will leave the game **PERMANENTLY**. Are you sure you want to sell it?"
+	return message, prefix + flavorText, nil
 }
 
 func HandleSellTamaConfirmSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
@@ -216,16 +165,7 @@ func HandleSellTamaConfirmSale(session *discordgo.Session, interaction *discordg
 			utils.FormatUIFloat(user.Points), utils.Plural(user.Points))
 	}
 
-	err = session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Content: responseMessage,
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
-	if err != nil {
-		log.Println("Couldn't respond to tama sale:", err)
-	}
+	discordutil.ReplaceMessage(session, interaction, responseMessage)
 	if channelMessage != "" {
 		_, err = session.ChannelMessageSend(interaction.ChannelID, channelMessage)
 		if err != nil {
@@ -237,16 +177,7 @@ func HandleSellTamaConfirmSale(session *discordgo.Session, interaction *discordg
 }
 
 func HandleSellTamaCancelSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-	err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseUpdateMessage,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Cancelled.",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
-	if err == nil {
+	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Tama sale cancelled.")
-	} else {
-		log.Println("Failed to send tama sale cancel response:", err.Error())
 	}
 }

@@ -7,7 +7,6 @@ import (
 
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
-	"github.com/janimationd/JacuzziBot/models"
 )
 
 // Schedule a UTC time each day during which the Tamas will play with each other.
@@ -18,49 +17,30 @@ var ListTamaPlaytimes = discordutil.SlashCommand{
 		DefaultMemberPermissions: &manageGuildPerms,
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		serverId := interaction.GuildID
-
-		// Check if this is being executed in the registered channel.
-		registeredChannelId := db.GetTamaChannel(serverId)
-		errorMessage := ""
-		var err error
-
-		// Basic validations
-		if registeredChannelId == "" {
-			errorMessage = "No channel is registered as a Tama minigame yet (run `/register-tama-channel` first)."
-		} else if registeredChannelId != interaction.ChannelID {
-			errorMessage = fmt.Sprintf("You must run this command in the <#%s> channel.", registeredChannelId)
+		message, err := listTamaPlaytimes(interaction)
+		if err != nil {
+			message = err.Error()
 		}
-
-		var playtimes []*models.ScheduledEvent
-		if errorMessage == "" {
-			playtimes, err = db.GetAllEvents("TamaPlaytime-" + serverId)
-			if err != nil {
-				errorMessage = fmt.Sprintf("Failed to fetch all playtime events from the DB: %s\n", err.Error())
-			}
-		}
-
-		var message string
-		if errorMessage == "" {
-			if len(playtimes) > 0 {
-				message = "All Tama playtime event IDs:"
-				for _, event := range playtimes {
-					message += fmt.Sprintf("\n- `%s`", event.ID)
-				}
-			} else {
-				message = "No Tama playtime events are scheduled."
-			}
-		} else {
-			message = errorMessage
-		}
-
-		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: message,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session, interaction, message)
 	},
+}
+
+func listTamaPlaytimes(interaction *discordgo.InteractionCreate) (string, error) {
+	if err := checkAdminChannel(interaction); err != nil {
+		return "", err
+	}
+
+	playtimes, err := db.GetAllEvents("TamaPlaytime-" + interaction.GuildID)
+	if err != nil {
+		return "", fmt.Errorf("Failed to fetch all playtime events from the DB: %w", err)
+	}
+	if len(playtimes) == 0 {
+		return "No Tama playtime events are scheduled.", nil
+	}
+
+	message := "All Tama playtime event IDs:"
+	for _, event := range playtimes {
+		message += fmt.Sprintf("\n- `%s`", event.ID)
+	}
+	return message, nil
 }

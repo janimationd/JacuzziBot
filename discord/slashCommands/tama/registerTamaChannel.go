@@ -9,14 +9,11 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
-// Only allow users with "Manage Guild/Server" permission to run this command.
-var perm = int64(discordgo.PermissionManageGuild)
-
 var RegisterTamaChannel = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:                     "register-tama-channel",
 		Description:              "Registers the current channel as a Tama minigame.",
-		DefaultMemberPermissions: &perm,
+		DefaultMemberPermissions: &manageGuildPerms,
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		err := db.RegisterTamaChannel(interaction.GuildID, interaction.ChannelID)
@@ -30,12 +27,6 @@ var RegisterTamaChannel = discordutil.SlashCommand{
 		}
 
 		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: message,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session, interaction, message)
 	},
 }

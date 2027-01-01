@@ -25,31 +25,16 @@ var WipeTamas = discordutil.SlashCommand{
 		DefaultMemberPermissions: &manageGuildPerms,
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		serverId := interaction.GuildID
-		userId := interaction.Member.User.ID
-		confirm := discordutil.GetCommandOption(interaction, "confirm").StringValue()
-
-		var message string
-		flags := discordgo.MessageFlagsEphemeral
-		if confirm == "CONFIRM" {
-			err := db.WipeTamaBuckets(serverId)
-			if err != nil {
-				message = fmt.Sprintf("Couldn't wipe Tamas minigame: %s", err.Error())
-			} else {
-				message = fmt.Sprintf("Tamas minigame state was completely wiped by <@%s>!", userId)
-				flags = 0
-			}
-		} else {
-			message = "You didn't `CONFIRM` the command, so assuming it was an accident."
+		if !isConfirmed(interaction) {
+			discordutil.ReplyPrivately(session, interaction, notConfirmedMessage)
+			return
 		}
-
-		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: message,
-				Flags:   flags,
-			},
-		})
+		if err := db.WipeTamaBuckets(interaction.GuildID); err != nil {
+			discordutil.ReplyPrivately(session, interaction,
+				fmt.Sprintf("Couldn't wipe Tamas minigame: %s", err.Error()))
+			return
+		}
+		discordutil.Reply(session, interaction, fmt.Sprintf("Tamas minigame state was completely wiped by <@%s>!",
+			interaction.Member.User.ID))
 	},
 }

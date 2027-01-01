@@ -1,6 +1,7 @@
 package tama
 
 import (
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -56,82 +57,42 @@ var ClaimTamaEgg = discordutil.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		intId := discordutil.GetCommandOption(interaction, "id").IntValue()
-		id := models.JacuzziId(intId)
-		userId := interaction.Member.User.ID
-		serverId := interaction.GuildID
-
-		// Check if this is being executed in the registered channel.
-		registeredChannelId := db.GetTamaChannel(serverId)
-		var errorMessage string
-
-		// Basic validations
-		user, err := db.GetUser(serverId, userId)
+		message, err := claimTamaEgg(session, interaction)
 		if err != nil {
-			errorMessage = "Couldn't load user details" + constants.ErrorReportMessageSuffix
-		} else {
-			if intId <= int64(models.NoId) {
-				errorMessage = fmt.Sprintf("Tama IDs must be greater than %d.", models.NoId)
-			} else if user.Timezone == "" {
-				errorMessage = "You must run `/set-timezone` before running this command."
-			} else if registeredChannelId == "" {
-				errorMessage = "No channel is registered as a Tama minigame yet (talk to an admin)."
-			} else if registeredChannelId != interaction.ChannelID {
-				errorMessage = fmt.Sprintf("You must run this command in the <#%s> channel.", registeredChannelId)
-			}
+			discordutil.ReplyPrivately(session, interaction, err.Error())
+			return
 		}
-
-		// Check if an unclaimed egg with that ID exists.
-		var tama *models.Tama
-		if errorMessage == "" {
-			tama, err = db.GetTama(serverId, id)
-			if err != nil {
-				errorMessage = err.Error()
-			}
-		}
-
-		// Check if the user is allowed to claim the egg
-		if errorMessage == "" {
-			canClaim, reason := canUserClaimEgg(serverId, userId, tama)
-			if !canClaim {
-				errorMessage = reason
-			}
-		}
-
-		// Claim the egg
-		if errorMessage == "" {
-			tama, err = db.ChangeTamaOwner(serverId, id, userId, false)
-			if err != nil {
-				errorMessage = err.Error()
-			}
-		}
-
-		if errorMessage == "" {
-			err := tamas.AddUserToMinigameRole(session, serverId, userId)
-			if err != nil {
-				// Don't fail the whole command if this fails, just print it.
-				log.Printf("Failed to add user %s to server %s's Tama minigame role: %s\n", userId, serverId, err.Error())
-			}
-		}
-
-		if errorMessage != "" {
-			// Respond with feedback message
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: errorMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-		} else {
-			message := fmt.Sprintf("<@%s> has just claimed Tama egg #%d!", userId, id)
-			// Respond with feedback message
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: message,
-				},
-			})
-		}
+		discordutil.Reply(session, interaction, message)
 	},
+}
+
+func claimTamaEgg(session *discordgo.Session, interaction *discordgo.InteractionCreate) (string, error) {
+	userId := interaction.Member.User.ID
+	serverId := interaction.GuildID
+
+	if _, err := getPlayer(interaction); err != nil {
+		return "", err
+	}
+	id, err := getTamaId(interaction)
+	if err != nil {
+		return "", err
+	}
+
+	// Check if an unclaimed egg with that ID exists.
+	tama, err := db.GetTama(serverId, id)
+	if err != nil {
+		return "", err
+	}
+	if canClaim, reason := canUserClaimEgg(serverId, userId, tama); !canClaim {
+		return "", errors.New(reason)
+	}
+
+	if _, err = db.ChangeTamaOwner(serverId, id, userId, false); err != nil {
+		return "", err
+	}
+	if err = tamas.AddUserToMinigameRole(session, serverId, userId); err != nil {
+		// Don't fail the whole command if this fails, just print it.
+		log.Printf("Failed to add user %s to server %s's Tama minigame role: %s\n", userId, serverId, err.Error())
+	}
+	return fmt.Sprintf("<@%s> has just claimed Tama egg #%d!", userId, id), nil
 }
