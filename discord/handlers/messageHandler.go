@@ -21,8 +21,10 @@ func MessageCreateHandler(s *discordgo.Session, m *discordgo.MessageCreate) {
 		return
 	}
 
-	// Every other message gets the author some points!
-	workflows.CreateMessageGetsPoints(s, m)
+	// Every other message gets the author some points! Direct messages don't, because points belong to a server.
+	if m.GuildID != "" {
+		workflows.CreateMessageGetsPoints(s, m)
+	}
 
 	// See if the bot needs to respond to a mention
 	if strings.Contains(m.Content, "<@"+s.State.User.ID+">") {
@@ -41,6 +43,11 @@ func MessageCreateHandler(s *discordgo.Session, m *discordgo.MessageCreate) {
 
 // Subtract points from the deleter of a message
 func MessageDeleteHandler(s *discordgo.Session, m *discordgo.MessageDelete) {
+	// Direct messages don't affect points, because points belong to a server.
+	if m.GuildID == "" {
+		return
+	}
+
 	authorId := ""
 	displayName := ""
 	content := m.Content

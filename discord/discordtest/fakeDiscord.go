@@ -221,3 +221,11 @@ func Modal(userId string, customId string, values ...string) *discordgo.Interact
 	}
 	return newInteraction(userId, discordgo.InteractionModalSubmit, data)
 }
+
+// Move the interaction to a direct message with the bot, where there's a user instead of a server and its member.
+func InDirectMessage(interaction *discordgo.InteractionCreate) *discordgo.InteractionCreate {
+	interaction.GuildID = ""
+	interaction.User = interaction.Member.User
+	interaction.Member = nil
+	return interaction
+}

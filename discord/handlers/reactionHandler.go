@@ -10,6 +10,11 @@ import (
 
 // Handler users reacting to each others' messages
 func AddReactionHandler(s *discordgo.Session, r *discordgo.MessageReactionAdd) {
+	// Reactions to direct messages don't affect points, because points belong to a server.
+	if r.GuildID == "" {
+		return
+	}
+
 	log.Printf("Incoming reaction by %s (%s): :%s:\n",
 		r.Member.User.ID, r.Member.User.DisplayName(), r.Emoji.Name)
 
@@ -37,6 +42,11 @@ func AddReactionHandler(s *discordgo.Session, r *discordgo.MessageReactionAdd) {
 
 // Handler users removing reactions from each others' messages
 func RemoveReactionHandler(s *discordgo.Session, r *discordgo.MessageReactionRemove) {
+	// Reactions to direct messages don't affect points, because points belong to a server.
+	if r.GuildID == "" {
+		return
+	}
+
 	member, err := s.GuildMember(r.GuildID, r.UserID)
 	if err != nil {
 		log.Printf("Incoming reaction removal by %s: :%s:\n", r.UserID, r.Emoji.Name)

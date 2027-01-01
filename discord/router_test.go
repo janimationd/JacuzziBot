@@ -13,7 +13,7 @@ import (
 )
 
 func newTestRouter() *router {
-	return newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals)
+	return newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, nil)
 }
 
 // Messages that were already sent keep their custom IDs, so changing one of these would break their buttons.
@@ -66,11 +66,13 @@ func TestRouterMatchesInteractions(t *testing.T) {
 		},
 		map[string]discordutil.InteractionHandler{"Other": handler("other")},
 		map[string]discordutil.InteractionHandler{"Form": handler("form")},
+		map[string]discordutil.InteractionHandler{"Dm": handler("dm")},
 	)
 	command := func(name string, kind discordgo.InteractionType) *discordgo.InteractionCreate {
 		return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-			Type: kind,
-			Data: discordgo.ApplicationCommandInteractionData{Name: name},
+			Type:    kind,
+			GuildID: discordtest.ServerId,
+			Data:    discordgo.ApplicationCommandInteractionData{Name: name},
 		}}
 	}
 
@@ -110,5 +112,35 @@ func TestRouterRejectsDuplicateButtons(t *testing.T) {
 	buttons := map[string]discordutil.InteractionHandler{"Same": none}
 	newRouter([]*discordutil.SlashCommand{
 		{Command: &discordgo.ApplicationCommand{Name: "test"}, Buttons: buttons},
-	}, buttons, nil)
+	}, buttons, nil, nil)
+}
+
+// Nobody is a member of a direct message, so handlers that expect a server would crash.
+func TestDirectMessages(t *testing.T) {
+	fake := discordtest.New(t)
+	called := ""
+	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals,
+		map[string]discordutil.InteractionHandler{
+			"Dm": func(_ *discordgo.Session, _ *discordgo.InteractionCreate) { called = "dm" },
+		})
+
+	points := discordtest.Command("user")
+	points.Data = discordgo.ApplicationCommandInteractionData{Name: "points"}
+	for _, interaction := range []*discordgo.InteractionCreate{
+		points,
+		discordtest.Button("user", "PredictionBetButton|1"),
+		discordtest.Modal("user", "PredictionCreateModal"),
+	} {
+		fake.Requests = nil
+		router.handle(fake.Session, discordtest.InDirectMessage(interaction))
+		responses := fake.Responses(t)
+		if len(responses) != 1 || responses[0].Content != "Sorry, that only works in a server." {
+			t.Errorf("Responses = %v, want one saying that it only works in a server", responses)
+		}
+	}
+
+	router.handle(fake.Session, discordtest.InDirectMessage(discordtest.Button("user", "Dm|1")))
+	if called != "dm" {
+		t.Error("The direct message button's handler wasn't called")
+	}
 }

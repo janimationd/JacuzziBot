@@ -46,11 +46,13 @@ var commands = []*discordutil.SlashCommand{
 var registeredCommands []*discordutil.SlashCommand
 
 func registerSlashCommands() {
-	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals)
+	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, nil)
 
 	// Build the list of command definitions to sync
 	var commandDefs []*discordgo.ApplicationCommand
+	onlyInServers := []discordgo.InteractionContextType{discordgo.InteractionContextGuild}
 	for _, slashCommand := range commands {
+		slashCommand.Command.Contexts = &onlyInServers
 		commandDefs = append(commandDefs, slashCommand.Command)
 	}
 
