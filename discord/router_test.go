@@ -13,7 +13,7 @@ import (
 )
 
 func newTestRouter() *router {
-	return newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, nil)
+	return newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, handlers.DirectMessageButtons)
 }
 
 // Messages that were already sent keep their custom IDs, so changing one of these would break their buttons.
@@ -46,6 +46,10 @@ func TestCustomIdsStayTheSame(t *testing.T) {
 	}
 	if got := slices.Sorted(maps.Keys(router.modals)); !slices.Equal(got, wantModals) {
 		t.Errorf("Modals = %q, want %q", got, wantModals)
+	}
+	wantDirectMessageButtons := []string{"EventReminder:OptIn", "EventReminder:OptOut"}
+	if got := slices.Sorted(maps.Keys(router.directMessageButtons)); !slices.Equal(got, wantDirectMessageButtons) {
+		t.Errorf("Direct message buttons = %q, want %q", got, wantDirectMessageButtons)
 	}
 }
 

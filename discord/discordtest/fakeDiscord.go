@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -33,6 +35,12 @@ type FakeDiscord struct {
 	Requests []Request
 	// Called when a channel message is sent
 	OnMessageSent func()
+	// The server's events
+	Events []*discordgo.GuildScheduledEvent
+	// The IDs of the users who are interested in each event, indexed by event ID and sorted
+	InterestedUserIds map[string][]string
+	// The IDs of users who don't allow direct messages
+	UnreachableUserIds []string
 
 	roles []*discordgo.Role
 }
@@ -78,8 +86,39 @@ func (this *FakeDiscord) RoundTrip(request *http.Request) (*http.Response, error
 		this.Requests = append(this.Requests, Request{Method: request.Method, Path: path, Body: body})
 	}
 
+	statusCode := http.StatusOK
 	var response any = struct{}{}
 	switch {
+	case strings.Contains(path, "/scheduled-events/"):
+		// Who's interested in an event, in pages
+		parts := strings.Split(path, "/")
+		query := request.URL.Query()
+		limit, err := strconv.Atoi(query.Get("limit"))
+		if err != nil {
+			return nil, err
+		}
+		users := []map[string]any{}
+		for _, userId := range this.InterestedUserIds[parts[len(parts)-2]] {
+			if userId > query.Get("after") && len(users) < limit {
+				users = append(users, map[string]any{"user": map[string]string{"id": userId}})
+			}
+		}
+		response = users
+	case strings.HasSuffix(path, "/scheduled-events"):
+		response = this.Events
+	case strings.HasSuffix(path, "/users/@me/channels"):
+		var recipient struct {
+			Id string `json:"recipient_id"`
+		}
+		if err := json.Unmarshal([]byte(body), &recipient); err != nil {
+			return nil, err
+		}
+		response = map[string]string{"id": DirectMessageChannelId(recipient.Id)}
+	case slices.ContainsFunc(this.UnreachableUserIds, func(userId string) bool {
+		return strings.Contains(path, "/"+DirectMessageChannelId(userId)+"/")
+	}):
+		statusCode = http.StatusForbidden
+		response = map[string]any{"code": discordgo.ErrCodeCannotSendMessagesToThisUser}
 	case strings.Contains(path, "/messages"):
 		response = map[string]string{"id": MessageId}
 		if request.Method == http.MethodPost && this.OnMessageSent != nil {
@@ -108,7 +147,7 @@ func (this *FakeDiscord) RoundTrip(request *http.Request) (*http.Response, error
 		return nil, err
 	}
 	return &http.Response{
-		StatusCode: http.StatusOK,
+		StatusCode: statusCode,
 		Header:     http.Header{},
 		Body:       io.NopCloser(strings.NewReader(string(responseBody))),
 		Request:    request,
@@ -138,6 +177,28 @@ func (this *FakeDiscord) Responses(t *testing.T) []discordgo.InteractionResponse
 		})
 	}
 	return responses
+}
+
+// The ID of the channel for direct messages with a user
+func DirectMessageChannelId(userId string) string {
+	return "dm-" + userId
+}
+
+// Get the content of every message that was sent (or attempted) to a channel, in order.
+func (this *FakeDiscord) Messages(t *testing.T, channelId string) []string {
+	t.Helper()
+	messages := []string{}
+	for _, request := range this.Requests {
+		if request.Method != http.MethodPost || !strings.HasSuffix(request.Path, "/"+channelId+"/messages") {
+			continue
+		}
+		var message struct{ Content string }
+		if err := json.Unmarshal([]byte(request.Body), &message); err != nil {
+			t.Fatal(err)
+		}
+		messages = append(messages, message.Content)
+	}
+	return messages
 }
 
 // Get the paths of the requests with this method, in order.

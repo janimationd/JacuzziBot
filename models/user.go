@@ -52,4 +52,6 @@ type User struct {
 	Timezone string
 	// The user's purchased flair level (cosmetic rank)
 	Flair FlairLevel
+	// Whether the user doesn't want to be reminded about the server's Discord events
+	OptedOutOfEventReminders bool
 }

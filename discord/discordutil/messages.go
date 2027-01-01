@@ -2,6 +2,7 @@ package discordutil
 
 import (
 	"log"
+	"strings"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/discord/session"
@@ -57,4 +58,21 @@ func SendLongMessage(channelId string, message string) error {
 		}
 	}
 	return nil
+}
+
+func SendDirectMessage(session *discordgo.Session, userId string, message *discordgo.MessageSend) error {
+	channel, err := session.UserChannelCreate(userId)
+	if err != nil {
+		return err
+	}
+	_, err = session.ChannelMessageSendComplex(channel.ID, message)
+	return err
+}
+
+var markdownEscaper = strings.NewReplacer(
+	`\`, `\\`, "*", `\*`, "_", `\_`, "~", `\~`, "`", "\\`", "|", `\|`, "[", `\[`, "]", `\]`, "<", `\<`, ">", `\>`)
+
+// Make text that someone else wrote show up as-is, instead of being treated as formatting.
+func EscapeMarkdown(text string) string {
+	return markdownEscaper.Replace(text)
 }

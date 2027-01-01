@@ -51,14 +51,19 @@ func ReplyPrivately(
 		})
 }
 
-// Respond to a button by replacing the message that it's on, which also removes all of its buttons. Private messages
-// stay private. Any failure is already logged.
-func ReplaceMessage(session *discordgo.Session, interaction *discordgo.InteractionCreate, message string) error {
+// Respond to a button by replacing the message that it's on, which also removes all of its buttons (unless new ones are
+// given). Private messages stay private. Any failure is already logged.
+func ReplaceMessage(
+	session *discordgo.Session,
+	interaction *discordgo.InteractionCreate,
+	message string,
+	components ...discordgo.MessageComponent,
+) error {
 	return respond(session, interaction, discordgo.InteractionResponseUpdateMessage,
 		&discordgo.InteractionResponseData{
 			Content:    message,
 			Flags:      interaction.Message.Flags & discordgo.MessageFlagsEphemeral,
-			Components: []discordgo.MessageComponent{},
+			Components: append([]discordgo.MessageComponent{}, components...),
 		})
 }
 

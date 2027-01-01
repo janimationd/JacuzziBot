@@ -25,6 +25,7 @@ func SetupCrucialEventsAndHandlers() {
 	scheduler.RegisterEventAndHandler(&events.TamaMoodEarnsPointsAwarder, events.TamaMoodEarnsPointsHandler, true)
 	scheduler.RegisterEventAndHandler(&events.TamaHungerChecker, events.TamaHungerHandler, true)
 	scheduler.RegisterEventAndHandler(&events.DailyTamaBackup, events.DailyTamaBackupHandler, true)
+	scheduler.RegisterEventAndHandler(&events.EventReminderChecker, events.EventReminderCheckerHandler, true)
 
 	// Register all handlers for events that could be stored in the database already or could be scheduled later.
 	scheduler.RegisterHandler("TamaPlaytimeHandler", events.TamaPlaytimeHandler, true)

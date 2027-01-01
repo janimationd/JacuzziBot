@@ -23,6 +23,8 @@ var commands = []*discordutil.SlashCommand{
 	&slashCommands.Roll,
 	&slashCommands.UpgradeFlair,
 	&slashCommands.DowngradeFlair,
+	&slashCommands.EnableEventReminders,
+	&slashCommands.DisableEventReminders,
 
 	// Tama minigame commands
 	&tama.TamaHelp,
@@ -46,7 +48,7 @@ var commands = []*discordutil.SlashCommand{
 var registeredCommands []*discordutil.SlashCommand
 
 func registerSlashCommands() {
-	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, nil)
+	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals, handlers.DirectMessageButtons)
 
 	// Build the list of command definitions to sync
 	var commandDefs []*discordgo.ApplicationCommand
