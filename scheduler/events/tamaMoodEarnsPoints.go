@@ -32,14 +32,14 @@ func TamaMoodEarnsPointsHandler(event *models.ScheduledEvent, _ time.Time) bool 
 		channelId := db.GetTamaChannel(serverId)
 		if channelId == "" {
 			// Server doesn't have the minigame set up yet, ignore.
-			return false
+			continue
 		}
 
 		// Get all alive, hatched Tamas on the server
 		tamas, err := db.GetAllTamas(serverId, "", true, true)
 		if err != nil {
 			log.Printf("Couldn't get all Tamas in server %s: %s\n", serverId, err.Error())
-			return false
+			continue
 		}
 
 		anyPointEarners := false
@@ -52,7 +52,7 @@ func TamaMoodEarnsPointsHandler(event *models.ScheduledEvent, _ time.Time) bool 
 
 		if !anyPointEarners {
 			//log.Println("No Tamas are happy enough to earn points right now.")
-			return false
+			continue
 		}
 
 		// Sort a list of all the Tamas by the Owner, so we can group the summary strings into headings per owner.
@@ -73,7 +73,10 @@ func TamaMoodEarnsPointsHandler(event *models.ScheduledEvent, _ time.Time) bool 
 			}
 
 			var reward float64 = tama.GetHourlyPointAward()
-			db.ModifyUserPoints(serverId, tama.Owner, reward)
+			if _, err := db.ModifyUserPoints(serverId, tama.Owner, reward); err != nil {
+				// db code already logged the problem
+				continue
+			}
 
 			log.Printf("%s earned %s %s point%s because it was %s.", tama.GetNameAndId(),
 				tama.Owner, utils.FormatUIFloat(reward), utils.Plural(reward), tama.GetMoodString())
