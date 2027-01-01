@@ -38,12 +38,6 @@ func parseOutcomes(input string) ([]string, error) {
 	return result, nil
 }
 
-func extractFirstCaptureAsInt(regex *regexp.Regexp, input string) int {
-	captures := regex.FindStringSubmatch(input)
-	numString := captures[1]
-	return utils.Atoi(numString)
-}
-
 func extractCapturesAsDate(regex *regexp.Regexp, input string, timezone *time.Location) (time.Time, error) {
 	captures := regex.FindStringSubmatch(input)
 	monthString := captures[1]
@@ -72,33 +66,18 @@ func extractCapturesAsDate(regex *regexp.Regexp, input string, timezone *time.Lo
 	return time.Date(year, month, day, 0, 0, 0, 0, timezone), nil
 }
 
-var minutesRegex = regexp.MustCompile(`^(\d+) min(ute)?s?$`)
-var hoursRegex = regexp.MustCompile(`^(\d+) h(ou)?rs?$`)
-var daysRegex = regexp.MustCompile(`^(\d+) days?$`)
-var weeksRegex = regexp.MustCompile(`^(\d+) w(ee)?ks?$`)
-var dateRegex = regexp.MustCompile(`^(\w+)[ -/](\d+)[\w,]*[ -/](\d+)$`)
+var dateRegex = regexp.MustCompile(`^(\w+)[ -/](\d{1,2})[a-zA-Z,]*[ -/](\d{1,4})$`)
 
+// Parse either a duration from now, or a date.
 func parseFutureTime(input string, now time.Time, timezone *time.Location) (time.Time, error) {
-	now = now.In(timezone)
-
-	switch {
-	case minutesRegex.MatchString(input):
-		minutes := extractFirstCaptureAsInt(minutesRegex, input)
-		return now.Add(time.Duration(minutes) * time.Minute), nil
-	case hoursRegex.MatchString(input):
-		hours := extractFirstCaptureAsInt(hoursRegex, input)
-		return now.Add(time.Duration(hours) * time.Hour), nil
-	case daysRegex.MatchString(input):
-		days := extractFirstCaptureAsInt(daysRegex, input)
-		return now.Add(time.Duration(24*days) * time.Hour), nil
-	case weeksRegex.MatchString(input):
-		weeks := extractFirstCaptureAsInt(weeksRegex, input)
-		return now.Add(time.Duration(24*7*weeks) * time.Hour), nil
-	case dateRegex.MatchString(input):
+	if dateRegex.MatchString(input) {
 		return extractCapturesAsDate(dateRegex, input, timezone)
 	}
-
-	return now, fmt.Errorf("Couldn't parse time value `%s`", input)
+	duration, err := utils.ParseDuration(input)
+	if err != nil {
+		return now, err
+	}
+	return now.In(timezone).Add(duration), nil
 }
 
 func predictionCreateSubmitHandler(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
