@@ -144,8 +144,8 @@ func TestNameTamaIsAnnounced(t *testing.T) {
 // Replacing a message mustn't make a private one public.
 func TestCancelSaleStaysPrivate(t *testing.T) {
 	fake := setup(t)
-	click := discordtest.Button(ownerId, SellTamaCancelSaleId)
+	click := discordtest.Button(ownerId, sellTamaCancelSaleId)
 	click.Message.Flags = discordgo.MessageFlagsEphemeral
-	HandleSellTamaCancelSale(fake.Session, click)
+	handleSellTamaCancelSale(fake.Session, click)
 	expectReply(t, fake, "Cancelled.", true)
 }

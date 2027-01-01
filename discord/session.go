@@ -2,7 +2,6 @@ package discord
 
 import (
 	"log"
-	"strings"
 
 	"github.com/bwmarrin/discordgo"
 
@@ -13,104 +12,41 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/slashCommands/tama"
 )
 
-func add(m *map[string]*discordutil.SlashCommand, slashCommand *discordutil.SlashCommand) {
-	(*m)[slashCommand.Command.Name] = slashCommand
-}
+var commands = []*discordutil.SlashCommand{
+	&slashCommands.Help,
+	&slashCommands.Points,
+	&slashCommands.Give,
+	&slashCommands.SetTimezone,
+	&slashCommands.Gamble,
+	&slashCommands.Award,
+	&slashCommands.CreatePrediction,
+	&slashCommands.Roll,
+	&slashCommands.UpgradeFlair,
+	&slashCommands.DowngradeFlair,
 
-var commands = map[string]*discordutil.SlashCommand{}
+	// Tama minigame commands
+	&tama.TamaHelp,
+	&tama.RegisterTamaChannel,
+	&tama.BuyTamaEgg,
+	&tama.SellTama,
+	//&tama.ClaimTamaEgg,
+	&tama.TransferTama,
+	&tama.NameTama,
+	&tama.CheckTama,
+	&tama.CareTama,
+	&tama.FeedTama,
+	&tama.ScheduleTamaPlaytime,
+	&tama.ListTamaPlaytimes,
+	&tama.CancelTamaPlaytime,
+	&tama.BackupTamas,
+	&tama.RestoreTamas,
+	&tama.WipeTamas,
+}
 
 var registeredCommands []*discordutil.SlashCommand
 
-// This is going to be significantly reworked by code changes Araceli is working on, so I'm not worried about making
-// this super scalable right now.
-func registerInteractionCreateHandlers() {
-	// There are many kinds of interactions, so we subscribe to specific subtypes here.
-	session.Handle.AddHandler(func(s *discordgo.Session, i *discordgo.InteractionCreate) {
-		switch i.Interaction.Type {
-		case discordgo.InteractionApplicationCommand:
-			if h, ok := commands[i.ApplicationCommandData().Name]; ok {
-				log.Printf("Matched incoming interaction to handler: %s.\n", i.ApplicationCommandData().Name)
-				h.Handler(s, i)
-			} else {
-				log.Printf("Couldn't match incoming interaction to a handler: %s.\n", i.ApplicationCommandData().Name)
-			}
-		case discordgo.InteractionApplicationCommandAutocomplete:
-			switch i.ApplicationCommandData().Name {
-			case slashCommands.SetTimezone.Command.Name:
-				slashCommands.TimezoneCityAutoComplete(s, i)
-			}
-		case discordgo.InteractionMessageComponent:
-			customId := i.MessageComponentData().CustomID
-			switch customId {
-			case tama.BuyTamaEggConfirmPurchaseId:
-				tama.HandleBuyTamaEggConfirmPurchase(s, i)
-			case tama.BuyTamaEggCancelPurchaseId:
-				tama.HandleBuyTamaEggCancelPurchase(s, i)
-			case tama.SellTamaCancelSaleId:
-				tama.HandleSellTamaCancelSale(s, i)
-			case slashCommands.UpgradeFlairCancelId:
-				slashCommands.HandleUpgradeFlairCancel(s, i)
-			case slashCommands.DowngradeFlairCancelId:
-				slashCommands.HandleDowngradeFlairCancel(s, i)
-			// Handle custom IDs that have information appended to them
-			default:
-				if strings.HasPrefix(customId, tama.TransferTamaAcceptTransferId) {
-					tama.HandleTransferTamaAcceptTransfer(s, i)
-				} else if strings.HasPrefix(customId, tama.TransferTamaCancelTransferId) {
-					tama.HandleTransferTamaCancelTransfer(s, i)
-				} else if strings.HasPrefix(customId, "Prediction") {
-					handlers.PredictionInteractionHandler(s, i)
-				} else if strings.HasPrefix(customId, tama.SellTamaConfirmSaleId) {
-					tama.HandleSellTamaConfirmSale(s, i)
-				} else if strings.HasPrefix(customId, slashCommands.UpgradeFlairConfirmId) {
-					slashCommands.HandleUpgradeFlairConfirm(s, i)
-				} else if strings.HasPrefix(customId, slashCommands.DowngradeFlairConfirmId) {
-					slashCommands.HandleDowngradeFlairConfirm(s, i)
-				}
-			}
-		case discordgo.InteractionModalSubmit:
-			customId := i.ModalSubmitData().CustomID
-			switch customId {
-			case "PredictionCreateModal":
-				handlers.PredicationCreateSubmitHandler(s, i)
-			default:
-				handlers.PredictionInteractionHandler(s, i)
-			}
-		}
-	})
-	log.Println("Registered command handler.")
-}
-
 func registerSlashCommands() {
-	// List of slash commands to register
-	add(&commands, &slashCommands.Help)
-	add(&commands, &slashCommands.Points)
-	add(&commands, &slashCommands.Give)
-	add(&commands, &slashCommands.SetTimezone)
-	add(&commands, &slashCommands.Gamble)
-	add(&commands, &slashCommands.Award)
-	add(&commands, &slashCommands.CreatePrediction)
-	add(&commands, &slashCommands.Roll)
-	add(&commands, &slashCommands.UpgradeFlair)
-	add(&commands, &slashCommands.DowngradeFlair)
-
-	// Tama minigame commands
-	add(&commands, &tama.TamaHelp)
-	add(&commands, &tama.RegisterTamaChannel)
-	add(&commands, &tama.BuyTamaEgg)
-	add(&commands, &tama.SellTama)
-	//add(&commands, &tama.ClaimTamaEgg)
-	add(&commands, &tama.TransferTama)
-	add(&commands, &tama.NameTama)
-	add(&commands, &tama.CheckTama)
-	add(&commands, &tama.CareTama)
-	add(&commands, &tama.FeedTama)
-	add(&commands, &tama.ScheduleTamaPlaytime)
-	add(&commands, &tama.ListTamaPlaytimes)
-	add(&commands, &tama.CancelTamaPlaytime)
-	add(&commands, &tama.BackupTamas)
-	add(&commands, &tama.RestoreTamas)
-	add(&commands, &tama.WipeTamas)
+	router := newRouter(commands, handlers.PredictionButtons, handlers.PredictionModals)
 
 	// Build the list of command definitions to sync
 	var commandDefs []*discordgo.ApplicationCommand
@@ -128,9 +64,9 @@ func registerSlashCommands() {
 	if err != nil {
 		log.Println("Failed to bulk overwrite slash commands:", err)
 	} else {
-		// Update local commands map with the IDs Discord assigned
+		// Update the commands with the IDs Discord assigned
 		for _, cmd := range updatedCmds {
-			if sc, ok := commands[cmd.Name]; ok {
+			if sc := router.commands[cmd.Name]; sc != nil {
 				sc.Command = cmd
 				registeredCommands = append(registeredCommands, sc)
 			}
@@ -138,7 +74,8 @@ func registerSlashCommands() {
 		log.Printf("Synced %d commands.\n", len(updatedCmds))
 	}
 
-	registerInteractionCreateHandlers()
+	session.Handle.AddHandler(router.handle)
+	log.Println("Registered command handler.")
 }
 
 func deregisterSlashCommands() {

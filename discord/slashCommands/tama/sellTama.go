@@ -17,8 +17,8 @@ import (
 )
 
 const sellTamaCommandName string = "SellTama"
-const SellTamaConfirmSaleId string = sellTamaCommandName + ":Y"
-const SellTamaCancelSaleId string = sellTamaCommandName + ":N"
+const sellTamaConfirmSaleId string = sellTamaCommandName + ":Y"
+const sellTamaCancelSaleId string = sellTamaCommandName + ":N"
 
 var SellTama = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
@@ -39,6 +39,10 @@ var SellTama = discordutil.SlashCommand{
 			},
 		},
 	},
+	Buttons: map[string]discordutil.InteractionHandler{
+		sellTamaConfirmSaleId: handleSellTamaConfirmSale,
+		sellTamaCancelSaleId:  handleSellTamaCancelSale,
+	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		message, confirmId, err := getSellPrompt(interaction)
 		if err != nil {
@@ -54,7 +58,7 @@ var SellTama = discordutil.SlashCommand{
 			discordgo.Button{
 				Label:    "Cancel",
 				Style:    discordgo.PrimaryButton,
-				CustomID: SellTamaCancelSaleId,
+				CustomID: sellTamaCancelSaleId,
 			},
 		))
 	},
@@ -87,7 +91,7 @@ func getSellPrompt(interaction *discordgo.InteractionCreate) (string, string, er
 			constants.InputDenylistForPrinting)
 	}
 	// Make sure the Discord API limit for CustomIds on the Confirm button is respected.
-	prefix := fmt.Sprintf("%s|%d|", SellTamaConfirmSaleId, id)
+	prefix := fmt.Sprintf("%s|%d|", sellTamaConfirmSaleId, id)
 	maxLength := constants.MaxCustomIdRuneLength - utf8.RuneCountInString(prefix)
 	if utf8.RuneCountInString(flavorText) > maxLength {
 		return "", "", fmt.Errorf("Flavor text must be %d characters or less.", maxLength)
@@ -128,7 +132,7 @@ func getSellPrompt(interaction *discordgo.InteractionCreate) (string, string, er
 	return message, prefix + flavorText, nil
 }
 
-func HandleSellTamaConfirmSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleSellTamaConfirmSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	serverId := interaction.GuildID
 	userId := interaction.Member.User.ID
 	customId := interaction.MessageComponentData().CustomID
@@ -176,7 +180,7 @@ func HandleSellTamaConfirmSale(session *discordgo.Session, interaction *discordg
 	log.Println("Tama sale completed.")
 }
 
-func HandleSellTamaCancelSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleSellTamaCancelSale(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Tama sale cancelled.")
 	}

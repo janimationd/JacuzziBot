@@ -12,8 +12,8 @@ import (
 )
 
 func submitPrediction() {
-	PredicationCreateSubmitHandler(session.Handle, discordtest.Modal(discordtest.UserId, "PredictionCreateModal",
-		"Question?", "Yes\nNo", "1 day", "2 days"))
+	predictionCreateSubmitHandler(session.Handle, discordtest.Modal(
+		discordtest.UserId, slashCommands.CreatePredictionModalId, "Question?", "Yes\nNo", "1 day", "2 days"))
 }
 
 func expectResponse(t *testing.T, fake *discordtest.FakeDiscord, want string) {

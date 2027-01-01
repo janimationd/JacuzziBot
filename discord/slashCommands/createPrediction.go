@@ -10,6 +10,9 @@ import (
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 )
 
+// The custom ID of the form for creating a prediction
+const CreatePredictionModalId = "PredictionCreateModal"
+
 // Create a prediction with possible outcomes that users can bet on.
 var CreatePrediction = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
@@ -34,7 +37,7 @@ var CreatePrediction = discordutil.SlashCommand{
 			err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
 				Type: discordgo.InteractionResponseModal,
 				Data: &discordgo.InteractionResponseData{
-					CustomID: "PredictionCreateModal",
+					CustomID: CreatePredictionModalId,
 					Title:    "Create a Prediction",
 					Components: []discordgo.MessageComponent{
 						discordgo.ActionsRow{

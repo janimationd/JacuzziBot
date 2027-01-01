@@ -101,7 +101,7 @@ func parseFutureTime(input string, now time.Time, timezone *time.Location) (time
 	return now, fmt.Errorf("Couldn't parse time value `%s`", input)
 }
 
-func PredicationCreateSubmitHandler(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func predictionCreateSubmitHandler(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	data := interaction.ModalSubmitData()
 	serverId := interaction.GuildID
 	channelId := interaction.ChannelID

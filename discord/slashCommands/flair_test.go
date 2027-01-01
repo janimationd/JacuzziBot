@@ -42,22 +42,22 @@ func TestChangeFlair(t *testing.T) {
 			UpgradeFlair.Handler(fake.Session, discordtest.Command(discordtest.UserId))
 		}, "Confirm upgrade?", cost + 1, models.FlairNone},
 		{"upgrade", func() {
-			HandleUpgradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
-				fmt.Sprintf("%s|%d", UpgradeFlairConfirmId, models.Adherent)))
+			handleUpgradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
+				fmt.Sprintf("%s|%d", upgradeFlairConfirmId, models.Adherent)))
 		}, "Done!", 1, models.Adherent},
 		{"can't afford the next level", func() {
 			UpgradeFlair.Handler(fake.Session, discordtest.Command(discordtest.UserId))
 		}, "but you only have 1!", 1, models.Adherent},
 		{"upgrade twice from the same prompt", func() {
-			HandleUpgradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
-				fmt.Sprintf("%s|%d", UpgradeFlairConfirmId, models.Adherent)))
+			handleUpgradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
+				fmt.Sprintf("%s|%d", upgradeFlairConfirmId, models.Adherent)))
 		}, "Your flair level is different", 1, models.Adherent},
 		{"downgrade prompt", func() {
 			DowngradeFlair.Handler(fake.Session, discordtest.Command(discordtest.UserId))
 		}, "Confirm downgrade?", 1, models.Adherent},
 		{"downgrade", func() {
-			HandleDowngradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
-				fmt.Sprintf("%s|%d", DowngradeFlairConfirmId, models.FlairNone)))
+			handleDowngradeFlairConfirm(fake.Session, discordtest.Button(discordtest.UserId,
+				fmt.Sprintf("%s|%d", downgradeFlairConfirmId, models.FlairNone)))
 		}, "Done!", cost + 1, models.FlairNone},
 	} {
 		t.Run(step.name, func(t *testing.T) {

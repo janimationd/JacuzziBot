@@ -12,6 +12,13 @@ import (
 // Get the list of message components that should be attached to the main prediction message. If initialSend is true,
 // it'll create a message for the first time. Otherwise it'll update the one that's identified in the prediction.
 // The prediction p will be updated with the message and channel IDs if there was no error.
+// The custom IDs of the buttons on prediction messages
+const (
+	PredictionBetButtonId     = "PredictionBetButton"
+	PredictionResolveButtonId = "PredictionResolveButton"
+	PredictionCancelButtonId  = "PredictionCancelButton"
+)
+
 func CreateOrUpdatePredictionMessage(p *models.Prediction, channelId string, now time.Time) error {
 	innerComps := []discordgo.MessageComponent{}
 	state := p.GetState(now)
@@ -21,19 +28,19 @@ func CreateOrUpdatePredictionMessage(p *models.Prediction, channelId string, now
 		innerComps = append(innerComps, discordgo.Button{
 			Label:    "Bet",
 			Style:    discordgo.PrimaryButton,
-			CustomID: "PredictionBetButton" + customIdSuffix,
+			CustomID: PredictionBetButtonId + customIdSuffix,
 		})
 	}
 	if state != models.PredictionResolved && state != models.PredictionCancelled {
 		innerComps = append(innerComps, discordgo.Button{
 			Label:    "Resolve",
 			Style:    discordgo.SuccessButton,
-			CustomID: "PredictionResolveButton" + customIdSuffix,
+			CustomID: PredictionResolveButtonId + customIdSuffix,
 		})
 		innerComps = append(innerComps, discordgo.Button{
 			Label:    "Cancel",
 			Style:    discordgo.DangerButton,
-			CustomID: "PredictionCancelButton" + customIdSuffix,
+			CustomID: PredictionCancelButtonId + customIdSuffix,
 		})
 	}
 

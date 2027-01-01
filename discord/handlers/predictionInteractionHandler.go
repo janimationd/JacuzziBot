@@ -4,24 +4,79 @@ import (
 	"fmt"
 	"log"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/discord/session"
+	"github.com/janimationd/JacuzziBot/discord/slashCommands"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
 	"github.com/janimationd/JacuzziBot/workflows"
 )
+
+// The custom IDs of the prediction forms
+const (
+	placeBetModalId = "PredictionPlaceBetModal"
+	raiseBetModalId = "PredictionRaiseBetModal"
+	resolveModalId  = "PredictionResolveModal"
+	cancelModalId   = "PredictionCancelModal"
+)
+
+// Handlers for the buttons on prediction messages, indexed by custom ID (without the prediction's ID).
+var PredictionButtons = map[string]discordutil.InteractionHandler{
+	workflows.PredictionBetButtonId:     predictionHandler(handleBetButton),
+	workflows.PredictionResolveButtonId: predictionHandler(handleResolveButton),
+	workflows.PredictionCancelButtonId:  predictionHandler(handleCancelButton),
+}
+
+// Handlers for submitting the prediction forms, indexed by custom ID (without the prediction's ID).
+var PredictionModals = map[string]discordutil.InteractionHandler{
+	slashCommands.CreatePredictionModalId: predictionCreateSubmitHandler,
+	placeBetModalId:                       predictionHandler(handlePlaceBetModal),
+	raiseBetModalId:                       predictionHandler(handleRaiseBetModal),
+	resolveModalId:                        predictionHandler(handleResolveModal),
+	cancelModalId:                         predictionHandler(handleCancelModal),
+}
+
+// Make an interaction handler that looks up the prediction first, and replies with any error that's returned.
+func predictionHandler(handle func(
+	i *discordgo.InteractionCreate,
+	p *models.Prediction,
+	state models.PredictionState,
+	now time.Time,
+) error) discordutil.InteractionHandler {
+	return func(s *discordgo.Session, i *discordgo.InteractionCreate) {
+		var customId string
+		switch i.Type {
+		case discordgo.InteractionMessageComponent:
+			customId = i.MessageComponentData().CustomID
+		case discordgo.InteractionModalSubmit:
+			customId = i.ModalSubmitData().CustomID
+		}
+		log.Printf("Prediction interaction with ID %s received.\n", customId)
+
+		p, err := db.GetPrediction(i.GuildID, models.ParseCustomIdToJacuzziId(customId))
+		if err != nil {
+			discordutil.ReplyPrivately(s, i, fmt.Sprintf("Couldn't fetch prediction from DB: %s", err.Error()))
+			return
+		}
+
+		now := time.Now()
+		if err = handle(i, p, p.GetState(now), now); err != nil {
+			// We assume no other interaction response has succeeded.
+			discordutil.ReplyPrivately(s, i, fmt.Sprintf("Couldn't handle prediction interaction: %s", err.Error()))
+		}
+	}
+}
 
 // Show place bet modal, collecting info on the target outcome and wager
 func showPlaceBetModal(i *discordgo.InteractionCreate, p *models.Prediction) error {
 	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseModal,
 		Data: &discordgo.InteractionResponseData{
-			CustomID: fmt.Sprintf("PredictionPlaceBetModal|%d", p.Id),
+			CustomID: fmt.Sprintf("%s|%d", placeBetModalId, p.Id),
 			Title:    fmt.Sprintf("Bet On Prediction #%d", p.Id),
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{
@@ -61,7 +116,7 @@ func showRaiseBetModal(i *discordgo.InteractionCreate, p *models.Prediction) err
 	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseModal,
 		Data: &discordgo.InteractionResponseData{
-			CustomID: fmt.Sprintf("PredictionRaiseBetModal|%d", p.Id),
+			CustomID: fmt.Sprintf("%s|%d", raiseBetModalId, p.Id),
 			Title:    fmt.Sprintf("Raise Your Bet on Prediction Outcome %c", p.Bets[userId].OutcomeId),
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{
@@ -87,7 +142,7 @@ func showResolveModal(i *discordgo.InteractionCreate, p *models.Prediction) erro
 	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseModal,
 		Data: &discordgo.InteractionResponseData{
-			CustomID: fmt.Sprintf("PredictionResolveModal|%d", p.Id),
+			CustomID: fmt.Sprintf("%s|%d", resolveModalId, p.Id),
 			Title:    fmt.Sprintf("Resolve Prediction #%d", p.Id),
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{
@@ -125,7 +180,7 @@ func showCancelModal(i *discordgo.InteractionCreate, p *models.Prediction) error
 	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
 		Type: discordgo.InteractionResponseModal,
 		Data: &discordgo.InteractionResponseData{
-			CustomID: fmt.Sprintf("PredictionCancelModal|%d", p.Id),
+			CustomID: fmt.Sprintf("%s|%d", cancelModalId, p.Id),
 			Title:    fmt.Sprintf("Cancel Prediction #%d", p.Id),
 			Components: []discordgo.MessageComponent{
 				discordgo.ActionsRow{
@@ -155,6 +210,7 @@ func handleBetButton(
 	i *discordgo.InteractionCreate,
 	p *models.Prediction,
 	state models.PredictionState,
+	_ time.Time,
 ) error {
 	userId := i.Member.User.ID
 	log.Printf("User %s clicked Bet button for prediction %d\n", userId, p.Id)
@@ -174,6 +230,7 @@ func handleResolveButton(
 	i *discordgo.InteractionCreate,
 	p *models.Prediction,
 	state models.PredictionState,
+	_ time.Time,
 ) error {
 	userId := i.Member.User.ID
 	log.Printf("User %s clicked Resolve button for prediction %d\n", userId, p.Id)
@@ -194,6 +251,7 @@ func handleCancelButton(
 	i *discordgo.InteractionCreate,
 	p *models.Prediction,
 	state models.PredictionState,
+	_ time.Time,
 ) error {
 	userId := i.Member.User.ID
 	log.Printf("User %s clicked Cancel button for prediction %d\n", userId, p.Id)
@@ -445,59 +503,4 @@ func handleCancelModal(
 
 	// Respond to the interaction.
 	return discordutil.ReplyPrivately(session.Handle, i, "Prediction cancelled!")
-}
-
-func PredictionInteractionHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
-	errorMessage := ""
-	serverId := i.GuildID
-	var customId string
-	switch i.Type {
-	case discordgo.InteractionMessageComponent:
-		customId = i.MessageComponentData().CustomID
-	case discordgo.InteractionModalSubmit:
-		customId = i.ModalSubmitData().CustomID
-	}
-	log.Printf("Prediction interaction with ID %s received.\n", customId)
-
-	predictionId := models.ParseCustomIdToJacuzziId(customId)
-
-	var p *models.Prediction
-	var err error
-	if errorMessage == "" {
-		p, err = db.GetPrediction(serverId, predictionId)
-		if err != nil {
-			errorMessage = fmt.Sprintf("Couldn't fetch prediction from DB: %s", err.Error())
-		}
-	}
-
-	now := time.Now()
-
-	if errorMessage == "" {
-		state := p.GetState(now)
-		if strings.HasPrefix(customId, "PredictionBetButton|") {
-			err = handleBetButton(i, p, state)
-		} else if strings.HasPrefix(customId, "PredictionResolveButton|") {
-			err = handleResolveButton(i, p, state)
-		} else if strings.HasPrefix(customId, "PredictionCancelButton|") {
-			err = handleCancelButton(i, p, state)
-		} else if strings.HasPrefix(customId, "PredictionPlaceBetModal|") {
-			err = handlePlaceBetModal(i, p, state, now)
-		} else if strings.HasPrefix(customId, "PredictionRaiseBetModal|") {
-			err = handleRaiseBetModal(i, p, state, now)
-		} else if strings.HasPrefix(customId, "PredictionResolveModal|") {
-			err = handleResolveModal(i, p, state, now)
-		} else if strings.HasPrefix(customId, "PredictionCancelModal|") {
-			err = handleCancelModal(i, p, state, now)
-		} else {
-			panic(fmt.Errorf("Unexpected prediction button custom ID: %s", customId))
-		}
-		if err != nil {
-			errorMessage = fmt.Sprintf("Couldn't handle prediction interaction: %s", err.Error())
-		}
-	}
-
-	if errorMessage != "" {
-		// Respond with the error message. We assume no other interaction response has succeeded.
-		discordutil.ReplyPrivately(session.Handle, i, errorMessage)
-	}
 }

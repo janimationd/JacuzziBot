@@ -13,8 +13,8 @@ import (
 )
 
 const transferTamaCommandName string = "TransferTama"
-const TransferTamaAcceptTransferId string = transferTamaCommandName + ":AcceptTransfer"
-const TransferTamaCancelTransferId string = transferTamaCommandName + ":CancelTransfer"
+const transferTamaAcceptTransferId string = transferTamaCommandName + ":AcceptTransfer"
+const transferTamaCancelTransferId string = transferTamaCommandName + ":CancelTransfer"
 
 // Transfer a Tama to another person
 var TransferTama = discordutil.SlashCommand{
@@ -37,6 +37,10 @@ var TransferTama = discordutil.SlashCommand{
 			},
 		},
 	},
+	Buttons: map[string]discordutil.InteractionHandler{
+		transferTamaAcceptTransferId: handleTransferTamaAcceptTransfer,
+		transferTamaCancelTransferId: handleTransferTamaCancelTransfer,
+	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		tamaId, message, err := startTamaTransfer(session, interaction)
 		if err != nil {
@@ -47,12 +51,12 @@ var TransferTama = discordutil.SlashCommand{
 			discordgo.Button{
 				Label:    "Accept",
 				Style:    discordgo.PrimaryButton,
-				CustomID: fmt.Sprintf("%s|%d", TransferTamaAcceptTransferId, tamaId),
+				CustomID: fmt.Sprintf("%s|%d", transferTamaAcceptTransferId, tamaId),
 			},
 			discordgo.Button{
 				Label:    "Reject/Cancel",
 				Style:    discordgo.DangerButton,
-				CustomID: fmt.Sprintf("%s|%d", TransferTamaCancelTransferId, tamaId),
+				CustomID: fmt.Sprintf("%s|%d", transferTamaCancelTransferId, tamaId),
 			},
 		))
 	},
@@ -103,7 +107,7 @@ func startTamaTransfer(
 		userId, tama.GetNameAndId(), newOwnerId), nil
 }
 
-func HandleTransferTamaAcceptTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleTransferTamaAcceptTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	tamaId := models.ParseCustomIdToJacuzziId(interaction.MessageComponentData().CustomID)
 
 	tamaTransfer, err := tamas.TransferTamaWorkflow(
@@ -117,7 +121,7 @@ func HandleTransferTamaAcceptTransfer(session *discordgo.Session, interaction *d
 		tamaId, tamaTransfer.OldOwnerId, tamaTransfer.NewOwnerId))
 }
 
-func HandleTransferTamaCancelTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleTransferTamaCancelTransfer(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	tamaId := models.ParseCustomIdToJacuzziId(interaction.MessageComponentData().CustomID)
 
 	if err := cancelTamaTransfer(interaction.GuildID, tamaId, interaction.Member.User.ID); err != nil {

@@ -138,6 +138,7 @@ var SetTimezone = discordutil.SlashCommand{
 			},
 		},
 	},
+	Autocomplete: timezoneCityAutocomplete,
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		region := interaction.ApplicationCommandData().GetOption("region").StringValue()
 		city := interaction.ApplicationCommandData().GetOption("city").StringValue()
@@ -157,7 +158,7 @@ var SetTimezone = discordutil.SlashCommand{
 	},
 }
 
-func TimezoneCityAutoComplete(s *discordgo.Session, i *discordgo.InteractionCreate) {
+func timezoneCityAutocomplete(s *discordgo.Session, i *discordgo.InteractionCreate) {
 	regionOption := i.ApplicationCommandData().GetOption("region")
 	// If region hasn't been provided yet, we can't suggest anything.
 	if regionOption == nil {

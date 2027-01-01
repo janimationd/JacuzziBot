@@ -12,13 +12,17 @@ import (
 )
 
 const buyTamaEggCommandName string = "BuyTamaEgg"
-const BuyTamaEggConfirmPurchaseId string = buyTamaEggCommandName + ":ConfirmPurchase"
-const BuyTamaEggCancelPurchaseId string = buyTamaEggCommandName + ":CancelPurchase"
+const buyTamaEggConfirmPurchaseId string = buyTamaEggCommandName + ":ConfirmPurchase"
+const buyTamaEggCancelPurchaseId string = buyTamaEggCommandName + ":CancelPurchase"
 
 var BuyTamaEgg = discordutil.SlashCommand{
 	Command: &discordgo.ApplicationCommand{
 		Name:        "buy-tama-egg",
 		Description: "Buy a Tama egg. Cost increases the more you buy; you'll be asked to confirm purchase cost.",
+	},
+	Buttons: map[string]discordutil.InteractionHandler{
+		buyTamaEggConfirmPurchaseId: handleBuyTamaEggConfirmPurchase,
+		buyTamaEggCancelPurchaseId:  handleBuyTamaEggCancelPurchase,
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		const cost float64 = constants.TamaEggPurchaseCost
@@ -39,18 +43,18 @@ var BuyTamaEgg = discordutil.SlashCommand{
 				discordgo.Button{
 					Label:    "Confirm",
 					Style:    discordgo.PrimaryButton,
-					CustomID: BuyTamaEggConfirmPurchaseId,
+					CustomID: buyTamaEggConfirmPurchaseId,
 				},
 				discordgo.Button{
 					Label:    "Cancel",
 					Style:    discordgo.DangerButton,
-					CustomID: BuyTamaEggCancelPurchaseId,
+					CustomID: buyTamaEggCancelPurchaseId,
 				},
 			))
 	},
 }
 
-func HandleBuyTamaEggConfirmPurchase(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleBuyTamaEggConfirmPurchase(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	serverId := interaction.GuildID
 	userId := interaction.Member.User.ID
 	tama, user, err := tamas.BuyTamaEggWorkflow(serverId, interaction.ChannelID, userId)
@@ -89,7 +93,7 @@ func HandleBuyTamaEggConfirmPurchase(session *discordgo.Session, interaction *di
 	log.Println("Tama egg purchase completed.")
 }
 
-func HandleBuyTamaEggCancelPurchase(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleBuyTamaEggCancelPurchase(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Tama egg purchase cancelled.")
 	}

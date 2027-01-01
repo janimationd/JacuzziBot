@@ -15,10 +15,10 @@ import (
 	"github.com/janimationd/JacuzziBot/workflows"
 )
 
-const UpgradeFlairConfirmId = "UpgradeFlair:Confirm"
-const UpgradeFlairCancelId = "UpgradeFlair:Cancel"
-const DowngradeFlairConfirmId = "DowngradeFlair:Confirm"
-const DowngradeFlairCancelId = "DowngradeFlair:Cancel"
+const upgradeFlairConfirmId = "UpgradeFlair:Confirm"
+const upgradeFlairCancelId = "UpgradeFlair:Cancel"
+const downgradeFlairConfirmId = "DowngradeFlair:Confirm"
+const downgradeFlairCancelId = "DowngradeFlair:Cancel"
 
 // Upgrade the user's flair level using points.
 var UpgradeFlair = discordutil.SlashCommand{
@@ -26,8 +26,12 @@ var UpgradeFlair = discordutil.SlashCommand{
 		Name:        "upgrade-flair",
 		Description: "Upgrade your cosmetic flair level, changing the color of your name in the server sidebar.",
 	},
+	Buttons: map[string]discordutil.InteractionHandler{
+		upgradeFlairConfirmId: handleUpgradeFlairConfirm,
+		upgradeFlairCancelId:  handleUpgradeFlairCancel,
+	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		promptFlairChange(session, interaction, "Next", UpgradeFlairConfirmId, UpgradeFlairCancelId,
+		promptFlairChange(session, interaction, "Next", upgradeFlairConfirmId, upgradeFlairCancelId,
 			func(user models.User) (models.FlairLevel, string, error) {
 				flair := models.FlairProps[user.Flair]
 				if user.Flair == models.FlairMax-1 {
@@ -51,8 +55,12 @@ var DowngradeFlair = discordutil.SlashCommand{
 		Name:        "downgrade-flair",
 		Description: "Downgrade your cosmetic flair level, getting back the points you used to purchase it.",
 	},
+	Buttons: map[string]discordutil.InteractionHandler{
+		downgradeFlairConfirmId: handleDowngradeFlairConfirm,
+		downgradeFlairCancelId:  handleDowngradeFlairCancel,
+	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		promptFlairChange(session, interaction, "Previous", DowngradeFlairConfirmId, DowngradeFlairCancelId,
+		promptFlairChange(session, interaction, "Previous", downgradeFlairConfirmId, downgradeFlairCancelId,
 			func(user models.User) (models.FlairLevel, string, error) {
 				if user.Flair == models.FlairNone {
 					return user.Flair, "", errors.New("You don't have any flair to downgrade")
@@ -112,7 +120,7 @@ func promptFlairChange(
 	))
 }
 
-func HandleUpgradeFlairConfirm(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleUpgradeFlairConfirm(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	targetLevel := getTargetFlairLevel(interaction)
 	confirmFlairChange(session, interaction, targetLevel-1, targetLevel, "upgrade",
 		func(user models.User, pointsDiff float64) string {
@@ -122,7 +130,7 @@ func HandleUpgradeFlairConfirm(session *discordgo.Session, interaction *discordg
 		})
 }
 
-func HandleDowngradeFlairConfirm(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleDowngradeFlairConfirm(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	targetLevel := getTargetFlairLevel(interaction)
 	confirmFlairChange(session, interaction, targetLevel+1, targetLevel, "downgrade",
 		func(user models.User, pointsDiff float64) string {
@@ -201,13 +209,13 @@ func changeFlair(
 	return user, pointsDiff, nil
 }
 
-func HandleUpgradeFlairCancel(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleUpgradeFlairCancel(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Flair upgrade cancelled.")
 	}
 }
 
-func HandleDowngradeFlairCancel(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
+func handleDowngradeFlairCancel(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 	if discordutil.ReplaceMessage(session, interaction, "Cancelled.") == nil {
 		log.Println("Flair downgrade cancelled.")
 	}
