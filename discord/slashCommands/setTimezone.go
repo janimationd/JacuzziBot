@@ -142,7 +142,15 @@ var SetTimezone = discordutil.SlashCommand{
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		region := interaction.ApplicationCommandData().GetOption("region").StringValue()
 		city := interaction.ApplicationCommandData().GetOption("city").StringValue()
-		timezone := fmt.Sprintf("%s/%s", region, city)
+		// Discord doesn't make users pick one of the suggested cities, so make sure that it's real. They might also
+		// type it like it's displayed, with spaces.
+		timezone := fmt.Sprintf("%s/%s", region, strings.ReplaceAll(strings.TrimSpace(city), " ", "_"))
+		if _, err := time.LoadLocation(timezone); err != nil {
+			log.Printf("User %s chose an invalid timezone: %s\n", interaction.Member.User.ID, err.Error())
+			discordutil.ReplyPrivately(session, interaction, fmt.Sprintf(
+				"`%s` isn't a timezone that I know. Please pick one of the suggested cities.", timezone))
+			return
+		}
 		_, err := db.SetUserTimezone(interaction.GuildID, interaction.Member.User.ID, timezone)
 
 		var message string
