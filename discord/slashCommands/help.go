@@ -15,12 +15,6 @@ var Help = discordutil.SlashCommand{
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
 		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: utils.Help(),
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session, interaction, utils.Help())
 	},
 }

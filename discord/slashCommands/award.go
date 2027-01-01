@@ -76,13 +76,7 @@ var Award = discordutil.SlashCommand{
 			log.Println(str+":", err)
 			responseMessage := str + constants.ErrorReportMessageSuffix
 			// Respond with feedback message
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: responseMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, responseMessage)
 			return
 		}
 
@@ -103,11 +97,6 @@ var Award = discordutil.SlashCommand{
 		)
 
 		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: responseMessage,
-			},
-		})
+		discordutil.Reply(session, interaction, responseMessage)
 	},
 }

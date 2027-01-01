@@ -1,111 +1,26 @@
 package handlers
 
 import (
-	"io"
 	"net/http"
-	"os"
 	"strings"
 	"testing"
 
-	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordtest"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/discord/slashCommands"
 )
 
-const testServerId, testChannelId, testUserId = "test-server", "test-channel", "test-user"
-
-// Stands in for Discord, so that nothing is sent over the network.
-type fakeDiscord struct {
-	// Called when a channel message is sent
-	onMessageSent func()
-	// The bodies of the interaction responses
-	responses []string
-	// The paths of the deleted messages
-	deleted []string
-}
-
-func (this *fakeDiscord) RoundTrip(request *http.Request) (*http.Response, error) {
-	body := ""
-	if request.Body != nil {
-		bytes, err := io.ReadAll(request.Body)
-		if err != nil {
-			return nil, err
-		}
-		body = string(bytes)
-	}
-
-	switch {
-	case strings.HasSuffix(request.URL.Path, "/callback"):
-		this.responses = append(this.responses, body)
-	case request.Method == http.MethodDelete:
-		this.deleted = append(this.deleted, request.URL.Path)
-	case request.Method == http.MethodPost && this.onMessageSent != nil:
-		this.onMessageSent()
-	}
-	return &http.Response{
-		StatusCode: http.StatusOK,
-		Header:     http.Header{},
-		Body:       io.NopCloser(strings.NewReader(`{"id": "test-message"}`)),
-		Request:    request,
-	}, nil
-}
-
-func useFakeDiscord(t *testing.T) *fakeDiscord {
-	t.Helper()
-	// Run in a temporary directory, so we can't touch the real databases.
-	t.Chdir(t.TempDir())
-	if err := os.MkdirAll("db", 0755); err != nil {
-		t.Fatal(err)
-	}
-
-	fake := &fakeDiscord{}
-	oldHandle := session.Handle
-	t.Cleanup(func() { session.Handle = oldHandle })
-	var err error
-	session.Handle, err = discordgo.New("")
-	if err != nil {
-		t.Fatal(err)
-	}
-	session.Handle.Client = &http.Client{Transport: fake}
-	return fake
-}
-
-// Make every use of the test server's database fail.
-func breakServerDb(t *testing.T) {
-	t.Helper()
-	if err := os.WriteFile("db/"+testServerId+".db", make([]byte, 65536), 0600); err != nil {
-		t.Fatal(err)
-	}
-}
-
-func newInteraction(data discordgo.InteractionData, kind discordgo.InteractionType) *discordgo.InteractionCreate {
-	return &discordgo.InteractionCreate{Interaction: &discordgo.Interaction{
-		ID:        "test-interaction",
-		Token:     "test-token",
-		Type:      kind,
-		Data:      data,
-		GuildID:   testServerId,
-		ChannelID: testChannelId,
-		Member:    &discordgo.Member{User: &discordgo.User{ID: testUserId}},
-	}}
-}
-
 func submitPrediction() {
-	components := []discordgo.MessageComponent{}
-	for _, value := range []string{"Question?", "Yes\nNo", "1 day", "2 days"} {
-		components = append(components, &discordgo.ActionsRow{
-			Components: []discordgo.MessageComponent{&discordgo.TextInput{Value: value}},
-		})
-	}
-	PredicationCreateSubmitHandler(session.Handle, newInteraction(
-		discordgo.ModalSubmitInteractionData{Components: components}, discordgo.InteractionModalSubmit))
+	PredicationCreateSubmitHandler(session.Handle, discordtest.Modal(discordtest.UserId, "PredictionCreateModal",
+		"Question?", "Yes\nNo", "1 day", "2 days"))
 }
 
-func expectResponse(t *testing.T, fake *fakeDiscord, want string) {
+func expectResponse(t *testing.T, fake *discordtest.FakeDiscord, want string) {
 	t.Helper()
-	if len(fake.responses) != 1 || !strings.Contains(fake.responses[0], want) {
-		t.Errorf("Responses = %q, want one containing %q", fake.responses, want)
+	responses := fake.Responses(t)
+	if len(responses) != 1 || !strings.Contains(responses[0].Content, want) {
+		t.Errorf("Responses = %v, want one containing %q", responses, want)
 	}
 }
 
@@ -121,8 +36,8 @@ func expectEventCount(t *testing.T, want int) {
 }
 
 func TestCreatePrediction(t *testing.T) {
-	fake := useFakeDiscord(t)
-	if _, err := db.SetUserTimezone(testServerId, testUserId, "UTC"); err != nil {
+	fake := discordtest.New(t)
+	if _, err := db.SetUserTimezone(discordtest.ServerId, discordtest.UserId, "UTC"); err != nil {
 		t.Fatal(err)
 	}
 
@@ -130,44 +45,43 @@ func TestCreatePrediction(t *testing.T) {
 
 	expectResponse(t, fake, "Success!")
 	expectEventCount(t, 2)
-	prediction, err := db.GetPrediction(testServerId, 1)
+	prediction, err := db.GetPrediction(discordtest.ServerId, 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if prediction.MessageId != "test-message" {
-		t.Errorf("MessageId = %q, want %q", prediction.MessageId, "test-message")
+	if prediction.MessageId != discordtest.MessageId {
+		t.Errorf("MessageId = %q, want %q", prediction.MessageId, discordtest.MessageId)
 	}
 }
 
 func TestCreatePredictionUndoesEverythingWhenStoringFails(t *testing.T) {
-	fake := useFakeDiscord(t)
-	if _, err := db.SetUserTimezone(testServerId, testUserId, "UTC"); err != nil {
+	fake := discordtest.New(t)
+	if _, err := db.SetUserTimezone(discordtest.ServerId, discordtest.UserId, "UTC"); err != nil {
 		t.Fatal(err)
 	}
 	// The prediction is stored right after its message is sent.
-	fake.onMessageSent = func() { breakServerDb(t) }
+	fake.OnMessageSent = func() { discordtest.BreakServerDb(t) }
 
 	submitPrediction()
 
 	expectResponse(t, fake, "Couldn't store prediction")
 	expectEventCount(t, 0)
-	if len(fake.deleted) != 1 || !strings.HasSuffix(fake.deleted[0], "/messages/test-message") {
-		t.Errorf("Deleted = %q, want only the prediction's message", fake.deleted)
+	deleted := fake.Paths(http.MethodDelete)
+	if len(deleted) != 1 || !strings.HasSuffix(deleted[0], "/messages/"+discordtest.MessageId) {
+		t.Errorf("Deleted = %q, want only the prediction's message", deleted)
 	}
 }
 
 func TestCreatePredictionRespondsWhenUserLookupFails(t *testing.T) {
 	t.Run("command", func(t *testing.T) {
-		fake := useFakeDiscord(t)
-		breakServerDb(t)
-		slashCommands.CreatePrediction.Handler(session.Handle, newInteraction(
-			discordgo.ApplicationCommandInteractionData{Name: "create-prediction"},
-			discordgo.InteractionApplicationCommand))
+		fake := discordtest.New(t)
+		discordtest.BreakServerDb(t)
+		slashCommands.CreatePrediction.Handler(session.Handle, discordtest.Command(discordtest.UserId))
 		expectResponse(t, fake, "Couldn't fetch user")
 	})
 	t.Run("modal", func(t *testing.T) {
-		fake := useFakeDiscord(t)
-		breakServerDb(t)
+		fake := discordtest.New(t)
+		discordtest.BreakServerDb(t)
 		submitPrediction()
 		expectResponse(t, fake, "Couldn't fetch user")
 	})

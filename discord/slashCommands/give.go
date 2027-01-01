@@ -52,23 +52,11 @@ var Give = discordutil.SlashCommand{
 
 		// Validations
 		if recipient.ID == interaction.Member.User.ID {
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "You can't give yourself points, silly!",
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, "You can't give yourself points, silly!")
 			return
 		}
 		if amount <= 0 {
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "You can only give a value greater than zero, silly!",
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, "You can only give a value greater than zero, silly!")
 			return
 		}
 
@@ -99,13 +87,7 @@ var Give = discordutil.SlashCommand{
 		}
 
 		// Respond with feedback message
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: responseMessage,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session, interaction, responseMessage)
 
 		if success {
 			plural := utils.Plural(amount)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/discord/session"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/utils"
@@ -271,13 +272,7 @@ func handlePlaceBetModal(
 	}
 
 	// Respond to the interaction.
-	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Bet placed!",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
+	return discordutil.ReplyPrivately(session.Handle, i, "Bet placed!")
 }
 
 func handleRaiseBetModal(
@@ -328,13 +323,7 @@ func handleRaiseBetModal(
 	}
 
 	// Respond to the interaction.
-	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Bet raised!",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
+	return discordutil.ReplyPrivately(session.Handle, i, "Bet raised!")
 }
 
 func handleResolveModal(
@@ -407,13 +396,7 @@ func handleResolveModal(
 	}
 
 	// Respond to the interaction.
-	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Prediction resolved!",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
+	return discordutil.ReplyPrivately(session.Handle, i, "Prediction resolved!")
 }
 
 func handleCancelModal(
@@ -461,13 +444,7 @@ func handleCancelModal(
 	}
 
 	// Respond to the interaction.
-	return session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: "Prediction cancelled!",
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
+	return discordutil.ReplyPrivately(session.Handle, i, "Prediction cancelled!")
 }
 
 func PredictionInteractionHandler(s *discordgo.Session, i *discordgo.InteractionCreate) {
@@ -521,12 +498,6 @@ func PredictionInteractionHandler(s *discordgo.Session, i *discordgo.Interaction
 
 	if errorMessage != "" {
 		// Respond with the error message. We assume no other interaction response has succeeded.
-		session.Handle.InteractionRespond(i.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: errorMessage,
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session.Handle, i, errorMessage)
 	}
 }

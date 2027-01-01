@@ -97,13 +97,7 @@ var CreatePrediction = discordutil.SlashCommand{
 		}
 
 		if errorMessage != "" {
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: errorMessage,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, errorMessage)
 		}
 	},
 }

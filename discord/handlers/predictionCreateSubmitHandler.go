@@ -10,6 +10,7 @@ import (
 
 	"github.com/bwmarrin/discordgo"
 	"github.com/janimationd/JacuzziBot/db"
+	"github.com/janimationd/JacuzziBot/discord/discordutil"
 	"github.com/janimationd/JacuzziBot/models"
 	"github.com/janimationd/JacuzziBot/scheduler/events"
 	"github.com/janimationd/JacuzziBot/utils"
@@ -248,11 +249,5 @@ func PredicationCreateSubmitHandler(session *discordgo.Session, interaction *dis
 	}
 
 	// Must respond, or else the modal won't go away.
-	session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-		Type: discordgo.InteractionResponseChannelMessageWithSource,
-		Data: &discordgo.InteractionResponseData{
-			Content: response,
-			Flags:   discordgo.MessageFlagsEphemeral,
-		},
-	})
+	discordutil.ReplyPrivately(session, interaction, response)
 }

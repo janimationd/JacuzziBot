@@ -70,24 +70,13 @@ var Points = discordutil.SlashCommand{
 			str := fmt.Sprintf("Failed to fetch current points for user %s (%s)", target.ID, targetName)
 			log.Printf("%s: %s\n", str, err.Error())
 			// The user malformed their command; reject it
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: str + constants.ErrorReportMessageSuffix,
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, str+constants.ErrorReportMessageSuffix)
 			return
 		}
 
 		// Respond with feedback message
 		plural := utils.Plural(targetDbUser.Points)
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: fmt.Sprintf("%s %s %s point%s.", targetName, verb, utils.FormatUIFloat(targetDbUser.Points), plural),
-				Flags:   discordgo.MessageFlagsEphemeral,
-			},
-		})
+		discordutil.ReplyPrivately(session, interaction, fmt.Sprintf("%s %s %s point%s.",
+			targetName, verb, utils.FormatUIFloat(targetDbUser.Points), plural))
 	},
 }

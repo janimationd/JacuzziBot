@@ -2,7 +2,6 @@ package slashCommands
 
 import (
 	"fmt"
-	"log"
 	"math/rand"
 
 	"github.com/bwmarrin/discordgo"
@@ -33,7 +32,6 @@ var Gamble = discordutil.SlashCommand{
 		},
 	},
 	Handler: func(session *discordgo.Session, interaction *discordgo.InteractionCreate) {
-		var err error
 		userId := interaction.Member.User.ID
 
 		// Extract options/parameters
@@ -44,31 +42,13 @@ var Gamble = discordutil.SlashCommand{
 
 		// Amount is invalid
 		if wager <= 0 {
-			err := session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "Your wager must be more than 0.",
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-			if err != nil {
-				log.Println("Failed to respond to interaction:", err)
-			}
+			discordutil.ReplyPrivately(session, interaction, "Your wager must be more than 0.")
 			return
 		}
 
 		// User chose an invalid chance. Chance of 1 in 1 doesn't make sense, so must be at least 2.
 		if chance < 2 {
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "Chance must be at least 2.",
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
-			if err != nil {
-				log.Println("Failed to respond to interaction:", err)
-			}
+			discordutil.ReplyPrivately(session, interaction, "Chance must be at least 2.")
 			return
 		}
 
@@ -82,13 +62,7 @@ var Gamble = discordutil.SlashCommand{
 		user, err := db.GamblePoints(interaction.GuildID, userId, wager, winnings)
 		if err != nil {
 			// The error will have a user-facing message in the case where they don't have enough points.
-			session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-				Type: discordgo.InteractionResponseChannelMessageWithSource,
-				Data: &discordgo.InteractionResponseData{
-					Content: "Failed to gamble your points:\n\n" + err.Error(),
-					Flags:   discordgo.MessageFlagsEphemeral,
-				},
-			})
+			discordutil.ReplyPrivately(session, interaction, "Failed to gamble your points:\n\n"+err.Error())
 			return
 		}
 
@@ -106,11 +80,6 @@ var Gamble = discordutil.SlashCommand{
 		message += fmt.Sprintf(" They now have %s point%s.",
 			utils.FormatUIFloat(user.Points), utils.Plural(user.Points))
 
-		session.InteractionRespond(interaction.Interaction, &discordgo.InteractionResponse{
-			Type: discordgo.InteractionResponseChannelMessageWithSource,
-			Data: &discordgo.InteractionResponseData{
-				Content: message,
-			},
-		})
+		discordutil.Reply(session, interaction, message)
 	},
 }
