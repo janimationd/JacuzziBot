@@ -1,8 +1,11 @@
 package handlers
 
 import (
+	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/bwmarrin/discordgo"
 
 	"github.com/janimationd/JacuzziBot/db"
 	"github.com/janimationd/JacuzziBot/discord/discordtest"
@@ -16,11 +19,13 @@ func TestOptOutOfEventReminders(t *testing.T) {
 		clickedId   string
 		optedOut    bool
 		nextId      string
+		nextStyle   discordgo.ButtonStyle
 		wantContent string
 	}{
-		{workflows.EventReminderOptOutButtonId, true, workflows.EventReminderOptInButtonId,
+		{workflows.EventReminderOptOutButtonId, true, workflows.EventReminderOptInButtonId, discordgo.SuccessButton,
 			"Original message\n-# You've opted out of event reminders from this server."},
-		{workflows.EventReminderOptInButtonId, false, workflows.EventReminderOptOutButtonId, "Original message"},
+		{workflows.EventReminderOptInButtonId, false, workflows.EventReminderOptOutButtonId, discordgo.DangerButton,
+			"Original message"},
 	} {
 		fake.Requests = nil
 		click := discordtest.InDirectMessage(
@@ -41,6 +46,9 @@ func TestOptOutOfEventReminders(t *testing.T) {
 		}
 		if body := fake.Requests[0].Body; !strings.Contains(body, step.nextId+"|"+discordtest.ServerId) {
 			t.Errorf("Response doesn't have the %s button: %s", step.nextId, body)
+		}
+		if body := fake.Requests[0].Body; !strings.Contains(body, fmt.Sprintf(`"style":%d`, step.nextStyle)) {
+			t.Errorf("Button doesn't have style %d: %s", step.nextStyle, body)
 		}
 		content = responses[0].Content
 	}

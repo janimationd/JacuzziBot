@@ -149,11 +149,12 @@ func sendEventReminder(
 func eventReminderButton(serverId string, optedOut bool) discordgo.MessageComponent {
 	button := discordgo.Button{
 		Label:    "Opt out of reminders from this server",
-		Style:    discordgo.SecondaryButton,
+		Style:    discordgo.DangerButton,
 		CustomID: EventReminderOptOutButtonId + "|" + serverId,
 	}
 	if optedOut {
 		button.Label = "Opt back in"
+		button.Style = discordgo.SuccessButton
 		button.CustomID = EventReminderOptInButtonId + "|" + serverId
 	}
 	return discordutil.ButtonRow(button)
